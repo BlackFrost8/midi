@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { Timeline } from '../playback/Timeline';
 import { EXPORT_PRESETS, type ExportSettings } from '../models/RenderSettings';
 import type { MidiProject } from '../models/MidiProject';
@@ -347,10 +347,17 @@ export const ExportPanel = memo(function ExportPanel(props: Props) {
           />
         )}
         <div className="field-row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className="hint" style={{ margin: 0 }}>
-            Starts at {formatSeconds(props.shortsStart)}
-            {settings.shortsStart == null ? ' (strongest moment)' : ''}
-          </span>
+          <span className="hint" style={{ margin: 0 }}>Start</span>
+          <StartInput
+            seconds={props.shortsStart}
+            max={Math.max(0, project.durationSeconds - 1)}
+            onChange={(shortsStart) => onExportSettings({ shortsStart })}
+          />
+          {settings.shortsStart == null && (
+            <span className="hint" style={{ margin: 0 }}>
+              strongest moment
+            </span>
+          )}
           <button className="btn" disabled={props.busy} onClick={props.onPreviewShort}>
             Hear it
           </button>
@@ -414,3 +421,53 @@ export const ExportPanel = memo(function ExportPanel(props: Props) {
     </div>
   );
 });
+
+/** Reads "1:23.5" or "83.5" as seconds. */
+function parseTime(text: string): number | null {
+  const parts = text.trim().split(':');
+  if (parts.length > 2 || parts.some((part) => part.trim() === '' || Number.isNaN(Number(part)))) return null;
+  return parts.length === 2 ? Number(parts[0]) * 60 + Number(parts[1]) : Number(parts[0]);
+}
+
+function showTime(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds - m * 60;
+  const whole = Math.abs(s - Math.round(s)) < 0.05;
+  return `${m}:${(whole ? String(Math.round(s)) : s.toFixed(1)).padStart(whole ? 2 : 4, '0')}`;
+}
+
+/** The Short's start: type a time (1:23 or 83.5), applied on Enter or when you leave the box. */
+function StartInput({ seconds, max, onChange }: { seconds: number; max: number; onChange: (seconds: number) => void }) {
+  const [draft, setDraft] = useState(showTime(seconds));
+  useEffect(() => setDraft(showTime(seconds)), [seconds]);
+  const commit = () => {
+    const value = parseTime(draft);
+    if (value === null) {
+      setDraft(showTime(seconds));
+      return;
+    }
+    const clamped = Math.min(max, Math.max(0, value));
+    onChange(Math.round(clamped * 10) / 10);
+    setDraft(showTime(clamped));
+  };
+  return (
+    <input
+      className="text-input"
+      style={{ width: 64, flex: 'none' }}
+      value={draft}
+      title="Where the Short starts in the song: 1:23 or 83.5"
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+        if (event.key === 'Escape') setDraft(showTime(seconds));
+        // Arrows nudge by half a second.
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault();
+          const next = Math.min(max, Math.max(0, seconds + (event.key === 'ArrowUp' ? 0.5 : -0.5)));
+          onChange(next);
+        }
+      }}
+    />
+  );
+}

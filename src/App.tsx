@@ -1473,6 +1473,14 @@ Its saved look, tracks, camera keyframes, thumbnail and recording will be remove
     if (!playing) handlePlayPause();
   }, [handlePlayPause, playing, seekTo, shortPlan]);
 
+  // A new start while the preview is open: jump there, so you hear the Short from its new first frame.
+  const seekToRef = useRef(seekTo);
+  seekToRef.current = seekTo;
+  const previewStart = shortPreviewOpen ? shortPlan?.start : undefined;
+  useEffect(() => {
+    if (previewStart !== undefined) seekToRef.current(previewStart);
+  }, [previewStart]);
+
   const closeShortPreview = useCallback(() => {
     setShortPreviewOpen(false);
     if (playing) handlePlayPause();
