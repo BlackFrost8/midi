@@ -66,6 +66,13 @@ const BRUSH_ART: Record<PaintBrush, JSX.Element> = {
       <path d="m7.5 11.5 5 5" />
     </g>
   ),
+  bucket: (
+    <g {...line} strokeWidth={1.6}>
+      <path d="m5 11 7-7 7 7-7 7z" />
+      <path d="M5 11h14" />
+      <path d="M19.5 14.5c0 1.5 1 2.5 1 3.5a1 1 0 0 1-2 0c0-1 1-2 1-3.5z" />
+    </g>
+  ),
   land: (
     <path
       {...solid}

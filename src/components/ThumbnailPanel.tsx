@@ -1,5 +1,5 @@
 import { TITLE_FONTS } from '../thumbnail/Fonts';
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { lchCss, lchHex } from '../thumbnail/Oklch';
 import {
   DEFAULT_COLOUR_OPTIONS,
@@ -27,9 +27,22 @@ import { CLASSICS } from '../thumbnail/classic/ClassicStyles';
 import { DEFAULT_TITLE_EFFECTS, type TextCase, type ThumbnailDesign, type ThumbnailOptions, type TitleEffects } from '../thumbnail/ThumbnailDesign';
 import { ColorField, Section, Select, Slider, Toggle } from './controls';
 import { ThumbnailView } from './ThumbnailView';
-import { BRUSHES, STAMPS, TEXTURES, isStampBrush, type EditTool, type TextureId, type ThumbEdits, type ThumbElement } from '../thumbnail/Editor';
+import {
+  BRUSHES,
+  STAMPS,
+  TEXTURES,
+  hasTransparentEdge,
+  isOwnLayer,
+  isStampBrush,
+  removeBackground,
+  stickerFromFile,
+  type EditTool,
+  type TextureId,
+  type ThumbEdits,
+  type ThumbElement,
+} from '../thumbnail/Editor';
 import { BrushIcon, TextureIcon } from './BrushIcon';
-import type { ToolSettings } from './ThumbnailEditor';
+import { insertBelowTitle, type ToolSettings } from './ThumbnailEditor';
 
 export type ThumbnailExportSize = 'youtube' | 'hd' | 'uhd' | 'square';
 
@@ -587,6 +600,10 @@ function EditSection(props: Props) {
             </div>
           </div>
           <div className="field-wide">
+            <label>Stickers · your own images</label>
+            <StickerImport {...props} />
+          </div>
+          <div className="field-wide">
             <label>Texture</label>
             <div className="brush-grid">
               {TEXTURES.map((texture) => (
@@ -623,6 +640,17 @@ function EditSection(props: Props) {
               </span>
             </div>
           </div>
+          {tools.tool === 'paint' && tools.brush === 'bucket' ? (
+            <Slider
+              label="Fill tolerance"
+              min={0}
+              max={100}
+              step={1}
+              value={tools.fillTolerance ?? 40}
+              format={(value) => `${value}`}
+              onChange={(fillTolerance) => set({ fillTolerance })}
+            />
+          ) : (
           <Slider
             label="Size"
             min={0.004}
@@ -632,6 +660,10 @@ function EditSection(props: Props) {
             format={(value) => `${Math.round(value * 1000) / 10}%`}
             onChange={(size) => set({ size })}
           />
+          )}
+          {tools.tool === 'paint' && tools.brush === 'bucket' && (
+            <p className="hint">Click inside any closed area to fill it with the colour. It goes by what you see, so outlines you painted, shapes and stickers all hold the fill in. Raise the tolerance to fill through soft shading.</p>
+          )}
           {tools.tool === 'paint' && !isStampBrush(tools.brush) && (
             <Slider
               label="Opacity"
@@ -691,7 +723,7 @@ function LayersSection(props: Props) {
             <button className="mini-btn" title="Send back" onClick={() => move(element.id, -1)}>
               ▼
             </button>
-            {element.kind === 'paint' || element.kind === 'stamp' ? (
+            {isOwnLayer(element) ? (
               <button className="mini-btn" title="Delete" onClick={() => update(element.id, () => null)}>
                 ✕
               </button>
@@ -708,6 +740,7 @@ function LayersSection(props: Props) {
           </div>
         ))}
       </div>
+      {selected?.kind === 'sticker' && selected.sticker && <StickerOptions element={selected} update={update} />}
       {selected?.kind === 'stamp' && selected.stamp && (
         <>
           <div className="field">
@@ -755,4 +788,120 @@ function isLightHex(hex: string): boolean {
   if (!m) return true;
   const n = parseInt(m[1], 16);
   return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 140;
+}
+
+/** Import a PNG (or any image) as a sticker layer. */
+function StickerImport(props: Props) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const add = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setBusy(true);
+    let elements = props.edits.elements;
+    let last: string | null = null;
+    for (const file of [...files]) {
+      try {
+        const element = await stickerFromFile(file, file.name);
+        elements = insertBelowTitle(elements, element);
+        last = element.id;
+      } catch {
+        // Not an image the browser can read: skip it.
+      }
+    }
+    setBusy(false);
+    if (last) {
+      props.onEdits({ elements }, true);
+      props.onSelect(last);
+      // Select, so it can be moved and resized straight away.
+      props.onTools({ ...props.tools, tool: 'select' });
+    }
+  };
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/webp,image/jpeg,image/gif,image/svg+xml"
+        multiple
+        hidden
+        onChange={(event) => {
+          void add(event.target.files);
+          event.target.value = '';
+        }}
+      />
+      <button className="btn" disabled={busy} onClick={() => input.current?.click()}>
+        {busy ? 'Importing…' : 'Import PNG…'}
+      </button>
+      <p className="hint" style={{ marginTop: 6 }}>
+        Or drop an image on the picture, or paste one (Ctrl+V). It comes in as its own layer you can move and resize.
+      </p>
+    </>
+  );
+}
+
+/** A selected sticker: remove its background (with a tolerance), or put the original back. */
+function StickerOptions({
+  element,
+  update,
+}: {
+  element: ThumbElement;
+  update: (id: string, patch: (element: ThumbElement) => ThumbElement | null, mergeKey?: string) => void;
+}) {
+  const sticker = element.sticker!;
+  const [working, setWorking] = useState(false);
+  const [transparent, setTransparent] = useState<boolean | null>(null);
+  const [tolerance, setTolerance] = useState(sticker.tolerance ?? 30);
+  const original = sticker.original ?? sticker.src;
+  useEffect(() => {
+    let live = true;
+    setTransparent(null);
+    void hasTransparentEdge(original).then((value) => live && setTransparent(value));
+    return () => {
+      live = false;
+    };
+  }, [original]);
+  const cut = async (value: number) => {
+    setWorking(true);
+    try {
+      const src = await removeBackground(original, value);
+      update(element.id, (e) => ({ ...e, sticker: { ...e.sticker!, src, original, tolerance: value } }));
+    } finally {
+      setWorking(false);
+    }
+  };
+  const removed = Boolean(sticker.original);
+  return (
+    <>
+      <div className="field">
+        <label>Sticker</label>
+        <span className="hint" style={{ margin: 0 }}>
+          {transparent === null ? '…' : transparent ? 'Already has a transparent background' : removed ? 'Background removed' : 'Has a background'}
+        </span>
+      </div>
+      {(!transparent || removed) && (
+        <>
+          <Slider
+            label="Background tolerance"
+            min={2}
+            max={100}
+            step={1}
+            value={tolerance}
+            format={(value) => `${value}`}
+            onChange={setTolerance}
+          />
+          <div className="field-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <button className="btn primary" disabled={working} onClick={() => void cut(tolerance)}>
+              {working ? 'Removing…' : removed ? 'Remove again' : 'Remove background'}
+            </button>
+            {removed && (
+              <button className="btn" disabled={working} onClick={() => update(element.id, (e) => ({ ...e, sticker: { ...e.sticker!, src: original, original: undefined } }))}>
+                Restore original
+              </button>
+            )}
+          </div>
+          <p className="hint">Cuts away the backdrop from the image's edges inward. Works best on plain or softly varying backgrounds; raise the tolerance if some is left, lower it if it eats into the picture.</p>
+        </>
+      )}
+    </>
+  );
 }

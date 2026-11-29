@@ -271,6 +271,16 @@ changes:
   - *Brushes, drag to paint:* Round, Ink (tapers with speed or pen pressure), Dry brush (bristle
     streaks), Chalk (broken, grainy), Spray, Marker (flat, translucent) and Eraser (erases within
     its own paint layer). Strokes go into the selected paint layer, or a new one.
+  - *Bucket, click to fill:* fills the closed area under the click with the colour, judged by
+    what you see, so painted outlines, shapes, stickers and the artwork all hold it in. **Fill
+    tolerance** decides how different a colour can be and still be filled (raise it to fill
+    through soft shading). The fill is part of the paint layer, so it undoes and exports like a
+    stroke.
+  - *Stickers:* **Import PNG…**, drop an image on the picture, or paste one (Ctrl+V). It arrives
+    as its own layer (up to 1024 px, saved with the song) that you move and resize like any other.
+    A selected sticker says whether it already has a transparent background; if not, **Remove
+    background** cuts the backdrop away from the image's edges inward, with a tolerance slider and
+    **Restore original**. It works best on plain or softly varying backgrounds.
   - *Shapes, click to place:* Land (a ragged coastline with islets), Blob, Circle, Moon, Ring,
     Shard, Sparkle, Drop. Every shape is a little different; a selected one can be recoloured,
     rotated, re-textured or re-rolled with **New shape**.

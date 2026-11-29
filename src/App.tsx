@@ -1613,6 +1613,13 @@ Its saved look, tracks, camera keyframes, thumbnail and recording will be remove
     return () => window.clearTimeout(handle);
   }, [tab, thumbDesign, thumbEdits, thumbDraft, thumbFontTick]);
 
+  // A sticker's image finished loading: draw the thumbnail again.
+  useEffect(() => {
+    const onReady = () => setThumbFontTick((tick) => tick + 1);
+    window.addEventListener('thumb-sticker-ready', onReady);
+    return () => window.removeEventListener('thumb-sticker-ready', onReady);
+  }, []);
+
   // ---- Saving open songs ----
   captureRef.current = () =>
     activeSong && midiBytesRef.current

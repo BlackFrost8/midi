@@ -10,7 +10,7 @@ import type { PartKind, ThumbPart } from './ThumbnailRenderer';
  * so the same edits reproduce exactly on the preview and on a 4K export.
  */
 
-export type BrushId = 'round' | 'ink' | 'dry' | 'chalk' | 'spray' | 'marker' | 'eraser';
+export type BrushId = 'round' | 'ink' | 'dry' | 'chalk' | 'spray' | 'marker' | 'eraser' | 'bucket';
 export type StampShape = 'land' | 'blob' | 'circle' | 'moon' | 'ring' | 'shard' | 'sparkle' | 'drop';
 export type EditTool = 'select' | 'paint';
 /** Anything the Paint tool can put down: a brush stroke or a shape. */
@@ -35,6 +35,7 @@ export const BRUSHES: Array<{ id: BrushId; name: string }> = [
   { id: 'spray', name: 'Spray' },
   { id: 'marker', name: 'Marker' },
   { id: 'eraser', name: 'Eraser' },
+  { id: 'bucket', name: 'Bucket' },
 ];
 
 export const STAMPS: Array<{ id: StampShape; name: string }> = [
@@ -71,6 +72,28 @@ export interface Stroke {
   points: number[];
   seed: number;
   texture?: TextureId;
+  /** Bucket fills: the filled area, as a run-length mask over a 16:9 grid. */
+  mask?: FillMask;
+}
+
+/** Which pixels of a w × h grid a bucket fill covers: run lengths (base 36), alternating out / in, starting with out. */
+export interface FillMask {
+  w: number;
+  h: number;
+  rle: string;
+}
+
+/** An image you imported, placed in frame units. */
+export interface Sticker {
+  src: string;
+  /** The image as imported, kept when its background is removed, so it can be restored. */
+  original?: string;
+  /** How close to the edge colours a pixel must be to count as background (0–100). */
+  tolerance?: number;
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
 }
 
 export interface Stamp {
@@ -95,13 +118,14 @@ export interface Transform {
 
 export interface ThumbElement {
   id: string;
-  kind: 'part' | 'title' | 'paint' | 'stamp';
+  kind: 'part' | 'title' | 'paint' | 'stamp' | 'sticker';
   part?: PartKind;
   name: string;
   visible: boolean;
   t: Transform;
   strokes?: Stroke[];
   stamp?: Stamp;
+  sticker?: Sticker;
 }
 
 /** Layers bottom to top. */
@@ -199,6 +223,44 @@ export function transformBox(box: Box, t: Transform): Box {
   return { x0: cx + t.x - hw, y0: cy + t.y - hh, x1: cx + t.x + hw, y1: cy + t.y + hh };
 }
 
+export function stickerBox(sticker: Sticker): Box {
+  return { x0: sticker.cx - sticker.w / 2, y0: sticker.cy - sticker.h / 2, x1: sticker.cx + sticker.w / 2, y1: sticker.cy + sticker.h / 2 };
+}
+
+// ---------------------------------------------------------------------------
+// Sticker images
+// ---------------------------------------------------------------------------
+
+const stickerImages = new Map<string, HTMLImageElement>();
+
+/**
+ * The decoded image for a sticker, or null while it is still loading. When
+ * one finishes loading, a 'thumb-sticker-ready' event tells the app to redraw.
+ */
+export function stickerImage(src: string): HTMLImageElement | null {
+  let image = stickerImages.get(src);
+  if (!image) {
+    image = new Image();
+    image.onload = () => window.dispatchEvent(new Event('thumb-sticker-ready'));
+    image.src = src;
+    stickerImages.set(src, image);
+  }
+  return image.complete && image.naturalWidth > 0 ? image : null;
+}
+
+/** Decodes a sticker image ahead of drawing it. */
+export async function loadSticker(src: string): Promise<HTMLImageElement> {
+  stickerImage(src);
+  const image = stickerImages.get(src)!;
+  await image.decode();
+  return image;
+}
+
+/** Whether an element is one of your own layers (deleted outright rather than hidden). */
+export function isOwnLayer(element: ThumbElement): boolean {
+  return element.kind === 'paint' || element.kind === 'stamp' || element.kind === 'sticker';
+}
+
 export function stampBox(stamp: Stamp): Box {
   const r = stamp.size * (stamp.shape === 'land' ? 1.7 : 1.15);
   return { x0: stamp.cx - r, y0: stamp.cy - r, x1: stamp.cx + r, y1: stamp.cy + r };
@@ -249,6 +311,17 @@ export function drawLayers(
     else if (element.kind === 'title') source = sources.title;
     else if (element.kind === 'paint') source = sources.paint.get(element.id) ?? null;
 
+    if (element.kind === 'sticker' && element.sticker) {
+      const image = stickerImage(element.sticker.src);
+      if (!image) continue;
+      const s = element.sticker;
+      ctx.save();
+      applyTransform(ctx, stickerBox(s), element.t, H);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(image, (s.cx - s.w / 2) * H, (s.cy - s.h / 2) * H, s.w * H, s.h * H);
+      ctx.restore();
+      continue;
+    }
     if (element.kind === 'stamp' && element.stamp) {
       const texture = element.stamp.texture ?? 'none';
       // A textured stamp is drawn on its own sheet so the texture only eats into it.
@@ -356,6 +429,17 @@ export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke, W: num
   };
 
   switch (stroke.brush) {
+    case 'bucket': {
+      // The filled area, scaled up smoothly to this size, in the fill colour.
+      if (!stroke.mask) break;
+      s.imageSmoothingEnabled = true;
+      s.imageSmoothingQuality = 'high';
+      s.drawImage(maskCanvas(stroke.mask), 0, 0, W, H);
+      s.globalCompositeOperation = 'source-in';
+      s.fillRect(0, 0, W, H);
+      s.globalCompositeOperation = 'source-over';
+      break;
+    }
     case 'round':
     case 'eraser':
       walk(Math.max(1, radius * 0.18), (x, y, r) => {
@@ -644,5 +728,267 @@ function textureFunction(id: TextureId, k: number, noise: NoiseField): (x: numbe
       };
     default:
       return () => 1;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bucket fills
+// ---------------------------------------------------------------------------
+
+const maskCache = new Map<string, HTMLCanvasElement>();
+
+/** A fill mask as a white canvas whose alpha is the filled area. */
+function maskCanvas(mask: FillMask): HTMLCanvasElement {
+  const key = `${mask.w}x${mask.h}:${mask.rle}`;
+  const cached = maskCache.get(key);
+  if (cached) return cached;
+  if (maskCache.size > 64) maskCache.clear();
+  const canvas = document.createElement('canvas');
+  canvas.width = mask.w;
+  canvas.height = mask.h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const image = ctx.createImageData(mask.w, mask.h);
+    const data = image.data;
+    let at = 0;
+    let inside = false;
+    for (const run of mask.rle.split(',')) {
+      const n = parseInt(run, 36) || 0;
+      if (inside) {
+        for (let i = at; i < at + n; i++) {
+          const o = i * 4;
+          data[o] = data[o + 1] = data[o + 2] = 255;
+          data[o + 3] = 255;
+        }
+      }
+      at += n;
+      inside = !inside;
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  maskCache.set(key, canvas);
+  return canvas;
+}
+
+/**
+ * The closed area around a point of the picture, for the bucket: every pixel
+ * connected to it whose colour is within `tolerance` of the colour clicked,
+ * grown by a pixel so the fill tucks under anti-aliased outlines. Works on
+ * what you see, so lines you painted, shapes and the artwork all bound it.
+ * Returns null when the point is off the picture.
+ */
+export function floodMask(source: HTMLCanvasElement, x: number, y: number, tolerance = 40): FillMask | null {
+  const h = Math.min(1080, source.height);
+  const w = Math.round((h * 16) / 9);
+  const sheet = document.createElement('canvas');
+  sheet.width = w;
+  sheet.height = h;
+  const ctx = sheet.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(source, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+  const sx = Math.floor(x * h);
+  const sy = Math.floor(y * h);
+  if (sx < 0 || sy < 0 || sx >= w || sy >= h) return null;
+  const start = sy * w + sx;
+  const r0 = data[start * 4];
+  const g0 = data[start * 4 + 1];
+  const b0 = data[start * 4 + 2];
+  const limit = tolerance * tolerance * 3;
+  const filled = new Uint8Array(w * h);
+  const stack = new Int32Array(w * h);
+  let top = 0;
+  stack[top++] = start;
+  filled[start] = 1;
+  const near = (i: number) => {
+    const o = i * 4;
+    const dr = data[o] - r0;
+    const dg = data[o + 1] - g0;
+    const db = data[o + 2] - b0;
+    return dr * dr + dg * dg + db * db <= limit;
+  };
+  while (top > 0) {
+    const i = stack[--top];
+    const px = i % w;
+    if (px > 0 && !filled[i - 1] && near(i - 1)) { filled[i - 1] = 1; stack[top++] = i - 1; }
+    if (px < w - 1 && !filled[i + 1] && near(i + 1)) { filled[i + 1] = 1; stack[top++] = i + 1; }
+    if (i >= w && !filled[i - w] && near(i - w)) { filled[i - w] = 1; stack[top++] = i - w; }
+    if (i < w * (h - 1) && !filled[i + w] && near(i + w)) { filled[i + w] = 1; stack[top++] = i + w; }
+  }
+  // Grow by one pixel, under the soft edge of whatever bounds it.
+  const grown = filled.slice();
+  for (let i = 0; i < w * h; i++) {
+    if (filled[i]) continue;
+    const px = i % w;
+    if ((px > 0 && filled[i - 1]) || (px < w - 1 && filled[i + 1]) || (i >= w && filled[i - w]) || (i < w * (h - 1) && filled[i + w])) grown[i] = 1;
+  }
+  const runs: string[] = [];
+  let current = 0;
+  let length = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (grown[i] === current) length++;
+    else {
+      runs.push(length.toString(36));
+      current = grown[i];
+      length = 1;
+    }
+  }
+  runs.push(length.toString(36));
+  return { w, h, rle: runs.join(',') };
+}
+
+// ---------------------------------------------------------------------------
+// Removing a sticker's background
+// ---------------------------------------------------------------------------
+
+/** Whether an image already has a see-through background (most of its edge is transparent). */
+export async function hasTransparentEdge(src: string): Promise<boolean> {
+  const image = await loadSticker(src);
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.drawImage(image, 0, 0);
+  const { width: w, height: h } = canvas;
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let clear = 0;
+  let total = 0;
+  const check = (x: number, y: number) => {
+    total++;
+    if (data[(y * w + x) * 4 + 3] < 16) clear++;
+  };
+  for (let x = 0; x < w; x++) {
+    check(x, 0);
+    check(x, h - 1);
+  }
+  for (let y = 0; y < h; y++) {
+    check(0, y);
+    check(w - 1, y);
+  }
+  return clear / Math.max(total, 1) > 0.4;
+}
+
+/**
+ * Cuts the background out of an image: starting from every pixel round the
+ * edge, it spreads through neighbours close in colour to where it started,
+ * and makes them transparent, with a soft edge where the colour is only
+ * nearly the same. Works best on a plain or gently varying backdrop.
+ * `tolerance` is 0–100. Returns a PNG data URL.
+ */
+export async function removeBackground(src: string, tolerance = 30): Promise<string> {
+  const image = await loadSticker(src);
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return src;
+  ctx.drawImage(image, 0, 0);
+  const { width: w, height: h } = canvas;
+  const img = ctx.getImageData(0, 0, w, h);
+  const data = img.data;
+  const n = w * h;
+  const t = Math.max(1, tolerance) * 1.6;
+  const hard = t * t;
+  const soft = (t * 1.6) * (t * 1.6);
+  // Each removed pixel remembers the edge colour its region started from, so a backdrop that drifts in colour still goes.
+  const seed = new Int32Array(n).fill(-1);
+  const stack = new Int32Array(n);
+  let top = 0;
+  const push = (i: number, from: number) => {
+    seed[i] = from;
+    stack[top++] = i;
+  };
+  for (let x = 0; x < w; x++) {
+    for (const y of [0, h - 1]) {
+      const i = y * w + x;
+      if (seed[i] < 0) push(i, i);
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (const x of [0, w - 1]) {
+      const i = y * w + x;
+      if (seed[i] < 0) push(i, i);
+    }
+  }
+  const dist = (i: number, j: number) => {
+    const a = i * 4;
+    const b = j * 4;
+    const dr = data[a] - data[b];
+    const dg = data[a + 1] - data[b + 1];
+    const db = data[a + 2] - data[b + 2];
+    return dr * dr + dg * dg + db * db;
+  };
+  const visit = (j: number, from: number) => {
+    if (seed[j] >= 0) return;
+    // Already see-through pixels are background too.
+    if (data[j * 4 + 3] < 16 || dist(j, from) <= hard) push(j, from);
+  };
+  while (top > 0) {
+    const i = stack[--top];
+    const from = seed[i];
+    const x = i % w;
+    if (x > 0) visit(i - 1, from);
+    if (x < w - 1) visit(i + 1, from);
+    if (i >= w) visit(i - w, from);
+    if (i < n - w) visit(i + w, from);
+  }
+  // Clear the background, and feather the pixels just outside it that are nearly its colour.
+  const out = new Uint8ClampedArray(data);
+  for (let i = 0; i < n; i++) {
+    if (seed[i] >= 0) {
+      out[i * 4 + 3] = 0;
+      continue;
+    }
+    const x = i % w;
+    let best = Infinity;
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i < n - w ? i + w : -1]) {
+      if (j >= 0 && seed[j] >= 0) best = Math.min(best, dist(i, seed[j]));
+    }
+    if (best < soft) {
+      const k = Math.max(0, Math.min(1, (best - hard) / Math.max(1, soft - hard)));
+      out[i * 4 + 3] = Math.round(data[i * 4 + 3] * (0.35 + 0.65 * k));
+    }
+  }
+  ctx.putImageData(new ImageData(out, w, h), 0, 0);
+  return canvas.toDataURL('image/png');
+}
+
+/**
+ * An image file (or pasted image) as a sticker layer: scaled down to at most
+ * 1024 pixels on its longest side, and placed in the middle of the frame at a
+ * comfortable size.
+ */
+export async function stickerFromFile(file: Blob, name: string): Promise<ThumbElement> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight, 1));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    ctx?.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const src = canvas.toDataURL('image/png');
+    await loadSticker(src);
+    const aspect = canvas.width / canvas.height;
+    let hgt = 0.5;
+    let wid = hgt * aspect;
+    if (wid > 0.8) {
+      wid = 0.8;
+      hgt = wid / aspect;
+    }
+    return {
+      id: newId('sticker'),
+      kind: 'sticker',
+      name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 28) || 'Sticker',
+      visible: true,
+      t: { x: 0, y: 0, scale: 1 },
+      sticker: { src, cx: 8 / 9, cy: 0.5, w: wid, h: hgt },
+    };
+  } finally {
+    URL.revokeObjectURL(url);
   }
 }

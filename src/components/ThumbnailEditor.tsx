@@ -1,9 +1,13 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   drawStroke,
+  floodMask,
+  isOwnLayer,
   isStampBrush,
   newId,
   stampBox,
+  stickerBox,
+  stickerFromFile,
   transformBox,
   type Box,
   type BrushId,
@@ -25,6 +29,8 @@ export interface ToolSettings {
   size: number;
   opacity: number;
   texture: TextureId;
+  /** Bucket: how different a colour may be and still be filled (0–100). */
+  fillTolerance?: number;
 }
 
 export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
@@ -90,7 +96,12 @@ export const ThumbnailEditorStage = memo(function ThumbnailEditorStage(props: Pr
   }, []);
 
   const boxOf = (element: ThumbElement): Box | null => {
-    const base = element.kind === 'stamp' && element.stamp ? stampBox(element.stamp) : boxes.get(element.id) ?? null;
+    const base =
+      element.kind === 'stamp' && element.stamp
+        ? stampBox(element.stamp)
+        : element.kind === 'sticker' && element.sticker
+          ? stickerBox(element.sticker)
+          : boxes.get(element.id) ?? null;
     return base ? transformBox(base, element.t) : null;
   };
 
@@ -145,6 +156,52 @@ export const ThumbnailEditorStage = memo(function ThumbnailEditorStage(props: Pr
     if (stroke) drawStroke(ctx, stroke.brush === 'eraser' ? { ...stroke, brush: 'round', color: 'rgba(255,255,255,0.35)' } : stroke, W, H);
   };
 
+  /** Adds a finished stroke to its paint layer, making the layer if it is new. */
+  const commitStroke = (target: string, isNew: boolean, stroke: Stroke) => {
+    const current = latest.current.edits.elements;
+    const next = isNew
+      ? insertBelowTitle(current, {
+          id: target,
+          kind: 'paint',
+          // The next number not already taken, so names stay unique after deletes.
+          name: `Paint ${Math.max(0, ...current.map((element) => Number(/^Paint (\d+)$/.exec(element.name)?.[1] ?? 0))) + 1}`,
+          visible: true,
+          t: { x: 0, y: 0, scale: 1 },
+          strokes: [stroke],
+        })
+      : current.map((element) => (element.id === target ? { ...element, strokes: [...(element.strokes ?? []), stroke] } : element));
+    latest.current.onEdits({ elements: next }, true);
+    latest.current.onSelect(target);
+  };
+
+  /** Images dropped on the picture or pasted become stickers. */
+  const addStickers = async (files: Blob[], names: string[]) => {
+    for (let i = 0; i < files.length; i++) {
+      try {
+        const element = await stickerFromFile(files[i], names[i] ?? 'Sticker');
+        latest.current.onEdits({ elements: insertBelowTitle(latest.current.edits.elements, element) }, true);
+        latest.current.onSelect(element.id);
+      } catch {
+        // Not an image the browser can read: skip it.
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (!overlayRef.current?.isConnected) return;
+      const files = [...(event.clipboardData?.items ?? [])].filter((item) => item.type.startsWith('image/')).map((item) => item.getAsFile()).filter((f): f is File => Boolean(f));
+      if (!files.length) return;
+      event.preventDefault();
+      void addStickers(files, files.map(() => 'Pasted image'));
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     const p = toFrame(event);
@@ -172,6 +229,27 @@ export const ThumbnailEditorStage = memo(function ThumbnailEditorStage(props: Pr
       };
       props.onEdits({ elements: insertBelowTitle(current.elements, element) }, true);
       props.onSelect(element.id);
+      return;
+    }
+
+    if (t.tool === 'paint' && t.brush === 'bucket') {
+      // Fill the closed area under the click, as the picture looks now.
+      const source = latest.current.source;
+      const mask = source ? floodMask(source, p.x, p.y, t.fillTolerance ?? 40) : null;
+      if (!mask) return;
+      const selected = current.elements.find((element) => element.id === latest.current.selectedId);
+      const usable = selected?.kind === 'paint' && selected.t.x === 0 && selected.t.y === 0 && selected.t.scale === 1;
+      const stroke: Stroke = {
+        brush: 'bucket',
+        color: t.color,
+        texture: t.texture,
+        size: 0,
+        opacity: t.opacity,
+        points: [p.x, p.y, 1],
+        seed: Math.floor(Math.random() * 1e9),
+        mask,
+      };
+      commitStroke(usable ? selected!.id : newId('paint'), !usable, stroke);
       return;
     }
 
@@ -243,22 +321,7 @@ export const ThumbnailEditorStage = memo(function ThumbnailEditorStage(props: Pr
       cancelAnimationFrame(liveFrame.current);
       liveFrame.current = 0;
       drawLive(g.stroke);
-      const current = latest.current.edits.elements;
-      const next = g.isNew
-        ? insertBelowTitle(current, {
-            id: g.target,
-            kind: 'paint',
-            // The next number not already taken, so names stay unique after deletes.
-            name: `Paint ${
-              Math.max(0, ...current.map((element) => Number(/^Paint (\d+)$/.exec(element.name)?.[1] ?? 0))) + 1
-            }`,
-            visible: true,
-            t: { x: 0, y: 0, scale: 1 },
-            strokes: [g.stroke],
-          })
-        : current.map((element) => (element.id === g.target ? { ...element, strokes: [...(element.strokes ?? []), g.stroke] } : element));
-      props.onEdits({ elements: next }, true);
-      props.onSelect(g.target);
+      commitStroke(g.target, g.isNew, g.stroke);
       // Leave the live stroke up until the committed one has been drawn.
       window.setTimeout(() => drawLive(null), 120);
       return;
@@ -309,7 +372,7 @@ export const ThumbnailEditorStage = memo(function ThumbnailEditorStage(props: Pr
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault();
         const next =
-          element.kind === 'paint' || element.kind === 'stamp'
+          isOwnLayer(element)
             ? current.elements.filter((e) => e.id !== id)
             : current.elements.map((e) => (e.id === id ? { ...e, visible: false } : e));
         latest.current.onEdits({ elements: next }, true);
@@ -335,7 +398,20 @@ export const ThumbnailEditorStage = memo(function ThumbnailEditorStage(props: Pr
   const toPx = (v: number) => v * size.height;
 
   return (
-    <div className="thumb-stage" ref={areaRef}>
+    <div
+      className="thumb-stage"
+      ref={areaRef}
+      onDragOver={(event) => {
+        if ([...event.dataTransfer.items].some((item) => item.type.startsWith('image/'))) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        const files = [...event.dataTransfer.files].filter((file) => file.type.startsWith('image/'));
+        if (!files.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void addStickers(files, files.map((file) => file.name));
+      }}
+    >
       <div className="thumb-stage-inner" style={{ width: size.width }}>
         <div className="thumb-stage-caption">
           <span>Thumbnail</span>

@@ -7,6 +7,7 @@ import {
   composeEdits,
   drawLayers,
   renderPaint,
+  stickerImage,
   syncElements,
   type Box,
   type LayerSources,
@@ -164,7 +165,7 @@ export function composeThumbnail(
       design.filterTitle ? titleKey : null,
       colours,
       Boolean(options.draft),
-      below.map((e) => [e.id, e.visible, e.t, e.stamp ?? null, strokesId(e.strokes)]),
+      below.map((e) => [e.id, e.visible, e.t, e.stamp ?? null, strokesId(e.strokes), e.sticker ? [e.sticker.src.length, e.sticker.src.slice(-32), e.sticker.cx, e.sticker.cy, e.sticker.w, Boolean(stickerImage(e.sticker.src))] : null]),
     ]);
     if (cache.filterKey !== filterKey || !cache.filtered) {
       const filtered = cache.filtered ?? document.createElement('canvas');
