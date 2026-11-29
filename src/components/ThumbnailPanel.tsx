@@ -602,6 +602,7 @@ function EditSection(props: Props) {
           <div className="field-wide">
             <label>Stickers · your own images</label>
             <StickerImport {...props} />
+            <MinecraftLibrary {...props} />
           </div>
           <div className="field-wide">
             <label>Texture</label>
@@ -903,5 +904,156 @@ function StickerOptions({
         </>
       )}
     </>
+  );
+}
+
+interface LibraryItem {
+  /** Wiki file title (search results and saved entries both have it). */
+  title: string;
+  name: string;
+  /** A search result's preview, or a saved entry's file. */
+  thumb?: string;
+  file?: string;
+  saved?: boolean;
+}
+
+/**
+ * Your local Minecraft image library (only when the app runs on your own
+ * computer with the library extension present): search the Minecraft Wiki,
+ * and anything you pick is saved to your library and dropped in as a sticker.
+ */
+function MinecraftLibrary(props: Props) {
+  const [available, setAvailable] = useState(false);
+  const [view, setView] = useState<'search' | 'saved'>('search');
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<LibraryItem[]>([]);
+  const [saved, setSaved] = useState<LibraryItem[]>([]);
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const loadSaved = async () => {
+    const res = await fetch('/api/library/minecraft');
+    if (res.ok) setSaved(((await res.json()) as LibraryItem[]).slice().reverse());
+  };
+  useEffect(() => {
+    let live = true;
+    fetch('/api/library/ping')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (live && data?.ok) {
+          setAvailable(true);
+          void loadSaved();
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!available) return null;
+
+  const search = async () => {
+    const q = query.trim();
+    if (!q) return;
+    setView('search');
+    setStatus('Searching…');
+    try {
+      const res = await fetch(`/api/library/minecraft/search?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? 'Search failed');
+      setResults(data);
+      setStatus(data.length ? '' : 'Nothing found. Try the item or block name, e.g. "mace" or "purple shulker box".');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Search failed');
+    }
+  };
+
+  const add = async (item: LibraryItem) => {
+    setBusy(item.title);
+    try {
+      let file = item.file;
+      if (!file) {
+        const res = await fetch('/api/library/minecraft/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: item.title }),
+        });
+        const entry = await res.json();
+        if (!res.ok) throw new Error(entry.error ?? 'Import failed');
+        file = entry.file;
+        setResults((list) => list.map((r) => (r.title === item.title ? { ...r, saved: true } : r)));
+        void loadSaved();
+      }
+      const blob = await (await fetch(`/api/library/minecraft/file/${encodeURIComponent(file!)}`)).blob();
+      const element = await stickerFromFile(blob, item.name);
+      props.onEdits({ elements: insertBelowTitle(props.edits.elements, element) }, true);
+      props.onSelect(element.id);
+      props.onTools({ ...props.tools, tool: 'select' });
+      setStatus('');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Import failed');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const forget = async (item: LibraryItem & { id?: string }) => {
+    if (!item.id) return;
+    await fetch(`/api/library/minecraft/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+    void loadSaved();
+  };
+
+  const list = view === 'search' ? results : saved;
+  return (
+    <div className="mc-library">
+      <label style={{ marginTop: 10, display: 'block' }}>Minecraft library</label>
+      <div className="field-row" style={{ gap: 4 }}>
+        <input
+          className="text-input"
+          style={{ flex: 1, minWidth: 0 }}
+          value={query}
+          placeholder="mace, diamond sword, water…"
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => event.key === 'Enter' && void search()}
+        />
+        <button className="btn" onClick={() => void search()}>
+          Search
+        </button>
+      </div>
+      <div className="segmented" style={{ marginTop: 6 }}>
+        <button className={view === 'search' ? 'on' : ''} onClick={() => setView('search')}>
+          Results
+        </button>
+        <button className={view === 'saved' ? 'on' : ''} onClick={() => setView('saved')}>
+          Saved ({saved.length})
+        </button>
+      </div>
+      {status && <p className="hint">{status}</p>}
+      {list.length > 0 && (
+        <div className="mc-grid">
+          {list.map((item) => (
+            <button
+              key={item.title}
+              className={`mc-item${busy === item.title ? ' busy' : ''}`}
+              title={`${item.name}${view === 'saved' ? ' · right-click to remove from your library' : item.saved ? ' · in your library' : ''}`}
+              disabled={busy !== null}
+              onClick={() => void add(item)}
+              onContextMenu={(event) => {
+                if (view !== 'saved') return;
+                event.preventDefault();
+                void forget(item as LibraryItem & { id?: string });
+              }}
+            >
+              <img src={item.file ? `/api/library/minecraft/file/${encodeURIComponent(item.file)}` : item.thumb} alt="" loading="lazy" />
+              <span>{item.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="hint" style={{ marginTop: 6 }}>
+        From the Minecraft Wiki. Click one to add it as a sticker; it is kept in your library (saved on this computer only, not in
+        the repository) for next time.
+      </p>
+    </div>
   );
 }

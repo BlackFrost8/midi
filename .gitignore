@@ -11,3 +11,6 @@ tsconfig.tsbuildinfo
 public/synctest/
 # Personal prompt log (contains local file paths).
 PROMPTS.md
+# Local sticker library (images and its server code): kept on this computer only.
+library/
+vite-library.mjs

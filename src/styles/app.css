@@ -2351,3 +2351,51 @@ input[type='checkbox'] {
 .shorts-preview-bar input[type='range'] {
   width: 220px;
 }
+
+/* Minecraft sticker library. */
+.mc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.mc-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  cursor: pointer;
+  color: var(--ui-text-dim);
+  font-size: 9.5px;
+  line-height: 1.15;
+}
+
+.mc-item:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-text);
+}
+
+.mc-item.busy {
+  opacity: 0.5;
+}
+
+.mc-item img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.mc-item span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

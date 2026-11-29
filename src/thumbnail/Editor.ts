@@ -965,11 +965,15 @@ export async function stickerFromFile(file: Blob, name: string): Promise<ThumbEl
     const image = new Image();
     image.src = url;
     await image.decode();
-    const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight, 1));
+    const longest = Math.max(image.naturalWidth, image.naturalHeight, 1);
+    // Small images are pixel art (game icons): blow them up by whole pixels so they stay crisp.
+    const pixelArt = longest <= 160;
+    const scale = pixelArt ? Math.max(1, Math.floor(640 / longest)) : Math.min(1, 1024 / longest);
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     const ctx = canvas.getContext('2d');
+    if (ctx) ctx.imageSmoothingEnabled = !pixelArt;
     ctx?.drawImage(image, 0, 0, canvas.width, canvas.height);
     const src = canvas.toDataURL('image/png');
     await loadSticker(src);
