@@ -42,8 +42,7 @@ import {
   DEFAULT_EXPORT_SETTINGS,
   DEFAULT_SETTINGS,
   type ExportSettings,
-  type RenderSettings,
-} from './models/RenderSettings';
+  type RenderSettings, normalizeMotion } from './models/RenderSettings';
 import { PlaybackController } from './playback/PlaybackController';
 import { PreviewSynth } from './playback/PreviewSynth';
 import { AudioEngine } from './playback/AudioEngine';
@@ -1213,7 +1212,7 @@ Its saved look, tracks, camera keyframes, thumbnail and recording will be remove
   const wantsThumbIntro = settings.introCard && (settings.introStyle === 'thumbnail' || settings.introStyle === 'both');
   const introThumbRef = useRef<IntroLayers | null>(null);
   const introSceneRef = useRef<IntroScene | null>(null);
-  const wantsFlyThrough = wantsThumbIntro && (settings.introMotion ?? 'dissolve') === 'rush';
+  const wantsFlyThrough = wantsThumbIntro && normalizeMotion(settings.introMotion) === 'rush';
   // The intro is drawn at the video's own size (up to 4K), so it is as sharp in the preview as in the export.
   const introScale = Math.min(1, 3840 / Math.max(exportSettings.width, 1), 2160 / Math.max(exportSettings.height, 1));
   const introWidth = Math.round(exportSettings.width * introScale);

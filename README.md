@@ -66,19 +66,28 @@ drift. A title that is filtered with the picture stays part of it.)
 The intro is always drawn at the video's own resolution (up to 4K), in the preview as well as the
 export, so the thumbnail is as sharp in the opening as it is as a still.
 
-**Intro animation** decides how the thumbnail leaves. *Dissolve* fades it into the arrangement.
-The others take it apart, every element (the shapes, the details, your paint and stamps, the
-title) moving on its own while the background dissolves, one after another from the top layer
-down, the title last, each accelerating as if it had weight: *Scatter* flies everything outward
-from the centre, spinning a little; *Slide away* sends each element off its nearer side; *Fall*
-gives each a small hop before gravity takes it out of the bottom of the frame; *Explode* bursts
-everything outward fast, spinning hard and swelling; *Implode* pulls each element into the centre,
-shrinking and spinning to nothing; *Spiral out* swirls them outward along a spiral; *Vortex* whirls
-them round the centre and sucks them down into it; *Float away* lets them drift up like balloons,
-swaying; *Blown away* carries them off to the right on a gust, fluttering; *Pop* swells each for a
-moment, then pops it out of sight; *Flip* turns each over like a card until it vanishes edge-on;
-*Zoom past* grows each toward the camera and fades it at the lens; *Launch* gives each a small
-crouch, then rockets it up out of the top, stretched by the speed; *Fly through* is a 3D flight through the
+**Intro animation** decides how the thumbnail leaves. *Fade* fades it into the arrangement.
+
+The next group moves every element on its own (the shapes, the details, your paint and stamps,
+the title) while the background fades, one after another from the top layer down, the title last,
+each accelerating as if it had weight: *Scatter* flies everything straight out from the centre,
+spinning a little; *Slide away* sends each element off its nearer side; *Fall* gives each a small
+hop before gravity takes it out of the bottom of the frame; *Flip* turns each over like a card until
+it vanishes edge-on; *Explode* shatters each element into tiny fragments that burst out from its
+own centre, tumbling, slowing, falling a little and shrinking away (no fire, just pieces).
+
+The PowerPoint-style group takes the whole picture apart, title included, revealing the
+arrangement through it: *Dissolve* breaks it into tiny squares that vanish at random; *Vortex* tears
+it into tiny tiles, left to right, that swirl away in a whirlwind, tumbling in 3D and growing as
+they come toward you; *Shred* cuts it into thin strips that pull apart up and down; *Glitter* sweeps
+across as diamonds that flash and wink out; *Checkerboard* flips squares away in a checkerboard
+pattern; *Blinds* turns horizontal slats edge-on like venetian blinds; *Ripple* rolls a wave out from
+the centre that lifts the picture away piece by piece; *Wind* blows it away from the right edge in,
+like fluttering leaves; *Clock* wipes it away behind a hand sweeping round from twelve o'clock;
+*Doors* splits it down the middle and swings both halves open. A song saved with an animation that
+no longer exists picks the nearest one of these.
+
+*Fly through* is a 3D flight through the
 thumbnail itself. The design is drawn again with a recorder in front of the canvas, so every single
 element comes back as its own vector shape: each shard of a Shard Burst, each spark, ring, arc and
 stroke, each line of the title. Each gets its own depth (lower layers deeper, with a little

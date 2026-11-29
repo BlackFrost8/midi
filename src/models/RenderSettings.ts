@@ -308,38 +308,63 @@ export const TRACK_HEIGHT_PRESETS: Record<Exclude<TrackHeightPreset, 'auto'>, nu
 
 export type IntroMotion =
   | 'dissolve'
+  | 'speckle'
   | 'scatter'
   | 'slide'
   | 'fall'
-  | 'explode'
-  | 'implode'
-  | 'spiral'
-  | 'vortex'
-  | 'float'
-  | 'wind'
-  | 'pop'
   | 'flip'
-  | 'zoom'
-  | 'launch'
+  | 'explode'
+  | 'vortex'
+  | 'shred'
+  | 'glitter'
+  | 'checker'
+  | 'blinds'
+  | 'ripple'
+  | 'wind'
+  | 'clock'
+  | 'doors'
   | 'rush';
 
+/**
+ * How the thumbnail intro hands over to the arrangement. The first group moves
+ * each element of the thumbnail on its own; the second takes the whole
+ * picture apart, PowerPoint style, revealing the arrangement through it.
+ */
 export const INTRO_MOTIONS: Array<{ value: IntroMotion; label: string; hint: string }> = [
-  { value: 'dissolve', label: 'Dissolve', hint: 'Everything fades into the arrangement' },
-  { value: 'scatter', label: 'Scatter', hint: 'Each element flies outward, away from the centre' },
-  { value: 'slide', label: 'Slide away', hint: 'Elements slide off to the nearer side, one after another' },
-  { value: 'fall', label: 'Fall', hint: 'Elements drop out of the frame, one after another' },
-  { value: 'explode', label: 'Explode', hint: 'Elements burst outward fast, spinning hard and swelling as they go' },
-  { value: 'implode', label: 'Implode', hint: 'Elements are pulled into the centre, shrinking and spinning to nothing' },
-  { value: 'spiral', label: 'Spiral out', hint: 'Elements swirl outward along a spiral, turning as they go' },
-  { value: 'vortex', label: 'Vortex', hint: 'Elements whirl round the centre and are sucked down into it' },
-  { value: 'float', label: 'Float away', hint: 'Elements drift up like balloons, swaying gently as they fade' },
-  { value: 'wind', label: 'Blown away', hint: 'A gust carries the elements off to the right, fluttering' },
-  { value: 'pop', label: 'Pop', hint: 'Each element swells for a moment, then pops out of sight' },
-  { value: 'flip', label: 'Flip', hint: 'Elements flip over like cards and vanish edge-on' },
-  { value: 'zoom', label: 'Zoom past', hint: 'Elements grow toward you and fade as they pass the camera' },
-  { value: 'launch', label: 'Launch', hint: 'Elements rocket up out of the top of the frame, stretching with speed' },
-  { value: 'rush', label: 'Fly through', hint: 'Elements rush past the camera, the nearest fastest' },
+  { value: 'dissolve', label: 'Fade', hint: 'The whole picture fades smoothly into the arrangement' },
+  { value: 'scatter', label: 'Scatter', hint: 'Each element flies straight out from the centre, spinning a little' },
+  { value: 'slide', label: 'Slide away', hint: 'Each element slides off its nearer side, one after another' },
+  { value: 'fall', label: 'Fall', hint: 'Each element hops, then drops out of the bottom of the frame' },
+  { value: 'flip', label: 'Flip', hint: 'Each element flips over like a card and vanishes edge-on' },
+  { value: 'explode', label: 'Explode', hint: 'Each element shatters into tiny fragments that burst outward and tumble away' },
+  { value: 'speckle', label: 'Dissolve', hint: 'The picture breaks into tiny squares that vanish at random, revealing the arrangement' },
+  { value: 'vortex', label: 'Vortex', hint: 'The picture tears into tiny tiles that swirl away in a whirlwind, tumbling toward you' },
+  { value: 'shred', label: 'Shred', hint: 'The picture is cut into thin strips that pull apart, up and down' },
+  { value: 'glitter', label: 'Glitter', hint: 'A sweep of diamonds flash and wink out across the picture' },
+  { value: 'checker', label: 'Checkerboard', hint: 'Squares flip away in a checkerboard pattern, sweeping across' },
+  { value: 'blinds', label: 'Blinds', hint: 'Horizontal slats turn edge-on like venetian blinds' },
+  { value: 'ripple', label: 'Ripple', hint: 'A wave rolls out from the centre, lifting the picture away piece by piece' },
+  { value: 'wind', label: 'Wind', hint: 'From the right edge in, the picture blows away like leaves, fluttering' },
+  { value: 'clock', label: 'Clock', hint: 'A hand sweeps round from twelve o\'clock, wiping the picture away' },
+  { value: 'doors', label: 'Doors', hint: 'The picture splits down the middle and both halves swing open' },
+  { value: 'rush', label: 'Fly through', hint: 'A 3D flight through the thumbnail\'s own elements, the nearest fastest' },
 ];
+
+/** Older animation choices, mapped onto the nearest current one. */
+const LEGACY_MOTIONS: Record<string, IntroMotion> = {
+  implode: 'vortex',
+  spiral: 'vortex',
+  float: 'wind',
+  pop: 'speckle',
+  zoom: 'rush',
+  launch: 'fall',
+};
+
+export function normalizeMotion(value: string | undefined): IntroMotion {
+  if (!value) return 'dissolve';
+  if (INTRO_MOTIONS.some((motion) => motion.value === value)) return value as IntroMotion;
+  return LEGACY_MOTIONS[value] ?? 'dissolve';
+}
 
 export interface ExportSettings {
   width: number;

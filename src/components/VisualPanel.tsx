@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { INTRO_MOTIONS } from '../models/RenderSettings';
+import { INTRO_MOTIONS, normalizeMotion } from '../models/RenderSettings';
 import type {
   IntroMotion,
   FollowMode,
@@ -508,11 +508,11 @@ export const VisualPanel = memo(function VisualPanel({
             />
             <Select
               label="Intro animation"
-              value={settings.introMotion ?? 'dissolve'}
+              value={normalizeMotion(settings.introMotion)}
               options={INTRO_MOTIONS.map((motion) => ({ value: motion.value, label: motion.label }))}
               onChange={(introMotion) => onSettings({ introMotion: introMotion as IntroMotion })}
             />
-            <p className="hint">{INTRO_MOTIONS.find((motion) => motion.value === (settings.introMotion ?? 'dissolve'))?.hint}.</p>
+            <p className="hint">{INTRO_MOTIONS.find((motion) => motion.value === normalizeMotion(settings.introMotion))?.hint}.</p>
             <p className="hint">Your thumbnail (with its edits and filter) fills the frame from the very start of the video, while a recording's intro plays if it has one, then slowly dissolves into the arrangement.</p>
           </>
         )}
