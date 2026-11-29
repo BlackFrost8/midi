@@ -670,18 +670,23 @@ function renderFlyThrough(ctx: CanvasRenderingContext2D, scene: Scene, intro: In
   // Just the elements the thumbnail has: no duplicates further in.
   const copies = 1;
   const gap = 2.2;
-  const deepest = 1.2 + 2.6 + 0.8 + (copies - 1) * gap;
+  // How deep the elements are spread: the camera travels through all of it,
+  // so they pass one after another instead of all parting at once.
+  const span = 10;
+  const deepest = 1.2 + span + 1.5 + (copies - 1) * gap;
   // The camera is moving from the very first frame (no standing start, so
   // playback opens straight into the flight) and gathers speed through the
   // intro; the dissolve into the arrangement is timed by `p` at the end.
   const u = Math.min(1, t / length);
   const ease = u * (0.35 + 0.65 * u);
-  const camera = ease * (deepest + 0.2);
+  // It goes well past the deepest element (reached about 80% of the way in),
+  // so every element really rushes past, then dives on into the backdrop.
+  const camera = ease * deepest * 1.4;
   // A head's sway and roll, nothing at the start.
   const sway = Math.sin(Math.PI * u);
-  const camX = W * 0.05 * sway * Math.sin(u * 4.2);
-  const camY = H * 0.035 * sway * Math.cos(u * 3.1);
-  const roll = 0.16 * sway * Math.sin(u * 2.3 + 0.4);
+  const camX = W * 0.08 * sway * Math.sin(u * 4.2);
+  const camY = H * 0.05 * sway * Math.cos(u * 3.1);
+  const roll = 0.22 * sway * Math.sin(u * 2.3 + 0.4);
   const cosR = Math.cos(roll);
   const sinR = Math.sin(roll);
   const ending = 1 - smooth((p - 0.86) / 0.14);
@@ -709,7 +714,8 @@ function renderFlyThrough(ctx: CanvasRenderingContext2D, scene: Scene, intro: In
   // The far end: the backdrop, barely moving, dissolving into the arrangement.
   const baseAlpha = 1 - p;
   if (baseAlpha > 0.002) {
-    const zb = 9;
+    // Far beyond the elements, so the camera closes in on it slowly the whole way.
+    const zb = deepest * 2.6;
     const fb = zb / Math.max(zb - camera, 0.5);
     ctx.globalAlpha = baseAlpha;
     ctx.imageSmoothingQuality = 'high';
@@ -740,7 +746,7 @@ function renderFlyThrough(ctx: CanvasRenderingContext2D, scene: Scene, intro: In
   world.elements.forEach((element, index) => {
     // Lower layers sit deeper; the title passes last.
     const rank = n > 1 ? index / (n - 1) : 1;
-    const z0 = element.title ? 1.2 + 2.6 * 0.95 : 1.2 + (1 - rank) * 2.6 + hash01(index, 1) * 0.8;
+    const z0 = element.title ? 1.2 + span * 0.97 : 1.2 + (1 - rank) * span + hash01(index, 1) * 1.5;
     const ex = Fa[0] * element.cx + Fa[2] * element.cy + Fa[4];
     const ey = Fa[1] * element.cx + Fa[3] * element.cy + Fa[5];
     const sizeOnFrame = element.size * size;
@@ -749,7 +755,9 @@ function renderFlyThrough(ctx: CanvasRenderingContext2D, scene: Scene, intro: In
       const z = z0 + k * gap;
       const depth = z - camera;
       if (depth <= 0.04) continue;
-      let alpha = smooth((depth - 0.04) / 0.28) * ending;
+      // Fades as it rushes past the lens (measured against its own distance,
+      // so a far element doesn't swell to fill the screen before it goes).
+      let alpha = smooth((depth / z - 0.08) / 0.24) * ending;
       if (k > 0) alpha *= deepIn * smooth((9 - depth) / 3);
       if (alpha <= 0.004) continue;
       const f = z / depth;

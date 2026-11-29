@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useRef, useState } from 'react';
 import { INTRO_MOTIONS, normalizeMotion } from '../models/RenderSettings';
 import type {
   IntroMotion,
@@ -188,18 +188,10 @@ export const VisualPanel = memo(function VisualPanel({
       <Section title="Tempo">
         <Field label="BPM">
           <div className="field-row">
-            <input
-              className="number-input"
-              type="number"
-              min={10}
-              max={600}
-              step={1}
-              value={Math.round(effectiveTempo)}
-              onChange={(event) => {
-                const bpm = Number(event.target.value);
-                if (Number.isFinite(bpm) && bpm > 0 && originalTempo > 0) {
-                  onTempoScale(Math.min(Math.max(bpm / originalTempo, 0.1), 6));
-                }
+            <BpmInput
+              value={effectiveTempo}
+              onCommit={(bpm) => {
+                if (originalTempo > 0) onTempoScale(Math.min(Math.max(bpm / originalTempo, 0.1), 6));
               }}
             />
             <button className="mini-btn" title={`Back to ${Math.round(originalTempo)} BPM`} onClick={() => onTempoScale(1)}>
@@ -633,3 +625,52 @@ export const VisualPanel = memo(function VisualPanel({
     </div>
   );
 });
+
+/**
+ * The BPM box. You type freely (nothing is applied while a number is half
+ * written, so "1" on the way to "140" doesn't jump the tempo); it applies on
+ * Enter or when you leave the box, and the arrows step it by one.
+ */
+function BpmInput({ value, onCommit }: { value: number; onCommit: (bpm: number) => void }) {
+  const shown = String(Math.round(value));
+  const [draft, setDraft] = useState<string | null>(null);
+  // Esc leaves the box without applying what was typed.
+  const cancelled = useRef(false);
+  const commit = (text: string) => {
+    setDraft(null);
+    const bpm = Number(text.replace(',', '.'));
+    if (Number.isFinite(bpm) && bpm >= 10 && bpm <= 600) onCommit(bpm);
+  };
+  return (
+    <input
+      className="number-input"
+      type="text"
+      inputMode="decimal"
+      value={draft ?? shown}
+      onFocus={(event) => event.target.select()}
+      onChange={(event) => setDraft(event.target.value.replace(/[^0-9.,]/g, ''))}
+      onBlur={() => {
+        if (draft !== null && !cancelled.current) commit(draft);
+        cancelled.current = false;
+        setDraft(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          if (draft !== null) commit(draft);
+          cancelled.current = true;
+          (event.target as HTMLInputElement).blur();
+        } else if (event.key === 'Escape') {
+          cancelled.current = true;
+          setDraft(null);
+          (event.target as HTMLInputElement).blur();
+        } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault();
+          const base = Number((draft ?? shown).replace(',', '.')) || Math.round(value);
+          const next = Math.min(600, Math.max(10, Math.round(base) + (event.key === 'ArrowUp' ? 1 : -1)));
+          setDraft(null);
+          onCommit(next);
+        }
+      }}
+    />
+  );
+}

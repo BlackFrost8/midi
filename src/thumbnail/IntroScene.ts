@@ -92,6 +92,32 @@ export function composeIntroScene(design: ThumbnailDesign, edits: ThumbEdits, wi
         }
       }
     }
+    // A solid full-frame picture with the background painted in (a shape on
+    // its own colour): lift the shape off by its colour, leave the background.
+    if (!title && vector.kind === 'image' && (x1 - x0) * (y1 - y0) > frameArea * 0.6) {
+      const split = splitFromBackground(vector);
+      if (split) {
+        const piece = croppedImage({ ...vector, args: [split.shape, ...(vector.args ?? []).slice(1)] } as VectorElement);
+        if (piece && piece.coverage < 0.6) {
+          if (bctx) {
+            replayElement(bctx, vector, base);
+            replayElement(bctx, { ...vector, args: [split.hole, ...(vector.args ?? []).slice(1)] } as VectorElement, base);
+          }
+          const placed = base.multiply(vector.m).multiply(piece.place);
+          const p0 = new DOMPoint(0, 0).matrixTransform(placed);
+          const p1 = new DOMPoint(piece.canvas.width, piece.canvas.height).matrixTransform(placed);
+          elements.push({
+            image: piece.canvas,
+            base: placed,
+            cx: (p0.x + p1.x) / 2,
+            cy: (p0.y + p1.y) / 2,
+            size: Math.max(Math.abs(p1.x - p0.x), Math.abs(p1.y - p0.y)),
+            title,
+          });
+          return;
+        }
+      }
+    }
     // Whatever covers most of the frame is background, not something to fly past.
     if (!title && (x1 - x0) * (y1 - y0) > frameArea * 0.6) {
       if (bctx) replayElement(bctx, vector, base);
@@ -240,4 +266,77 @@ function croppedImage(vector: VectorElement): { canvas: HTMLCanvasElement; place
     place: new DOMMatrix().translate(dx + x0 * sx, dy + y0 * sy).scale(sx, sy),
     coverage: (canvas.width * canvas.height) / (sw * sh),
   };
+}
+
+/**
+ * An opaque picture that is a shape on a plain background, split in two: the
+ * shape on its own (everything that stands out from the background colour,
+ * read off the picture's border, with a soft edge), and the background colour
+ * to paint over where the shape was. Null when there is no clear background
+ * or nothing (or nearly everything) stands out.
+ */
+function splitFromBackground(vector: VectorElement): { shape: HTMLCanvasElement; hole: HTMLCanvasElement } | null {
+  const [image, ...n] = (vector.args ?? []) as [HTMLCanvasElement, ...number[]];
+  if (!(image instanceof HTMLCanvasElement) || n.length >= 8) return null;
+  const w = image.width;
+  const h = image.height;
+  const ctx = image.getContext('2d', { willReadFrequently: true });
+  if (!ctx || w < 8 || h < 8) return null;
+  const src = ctx.getImageData(0, 0, w, h);
+  const data = src.data;
+  // The background: the median colour round the border.
+  const rs: number[] = [];
+  const gs: number[] = [];
+  const bs: number[] = [];
+  const sample = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    if (data[i + 3] < 200) return;
+    rs.push(data[i]);
+    gs.push(data[i + 1]);
+    bs.push(data[i + 2]);
+  };
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 200));
+  for (let x = 0; x < w; x += step) {
+    sample(x, 0);
+    sample(x, h - 1);
+  }
+  for (let y = 0; y < h; y += step) {
+    sample(0, y);
+    sample(w - 1, y);
+  }
+  if (rs.length < 20) return null;
+  const median = (list: number[]) => list.sort((a, b) => a - b)[list.length >> 1];
+  const br = median(rs);
+  const bg = median(gs);
+  const bb = median(bs);
+  const shapeData = new ImageData(w, h);
+  const holeData = new ImageData(w, h);
+  const out = shapeData.data;
+  const hole = holeData.data;
+  let covered = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const diff = Math.max(Math.abs(data[i] - br), Math.abs(data[i + 1] - bg), Math.abs(data[i + 2] - bb));
+    const k = Math.min(1, Math.max(0, (diff - 28) / 36));
+    if (k <= 0) continue;
+    const a = Math.round(k * data[i + 3]);
+    out[i] = data[i];
+    out[i + 1] = data[i + 1];
+    out[i + 2] = data[i + 2];
+    out[i + 3] = a;
+    hole[i] = br;
+    hole[i + 1] = bg;
+    hole[i + 2] = bb;
+    hole[i + 3] = a;
+    covered += k;
+  }
+  const share = covered / (w * h);
+  if (share < 0.004 || share > 0.6) return null;
+  const make = (pixels: ImageData) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d')?.putImageData(pixels, 0, 0);
+    return canvas;
+  };
+  return { shape: make(shapeData), hole: make(holeData) };
 }

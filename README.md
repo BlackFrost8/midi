@@ -93,7 +93,11 @@ element comes back as its own vector shape: each shard of a Shard Burst, each sp
 stroke, each line of the title. Each gets its own depth (lower layers deeper, with a little
 variation), and the camera flies forward through them in true perspective: at the first frame they
 line up exactly into the thumbnail, then each swells and sweeps past at a speed set by its depth,
-nearest first, parting around you like a cloud. Nothing is duplicated: the camera flies through
+nearest first, parting around you like a cloud. The elements are spread deep, and the camera
+travels past every one of them (the deepest about four fifths of the way in) and on toward the
+background, so they rush past one after another rather than simply growing and fading. A shape
+painted on its own solid background is lifted off by its colour, so it flies too, with the
+background colour left where it was. Nothing is duplicated: the camera flies through
 exactly the elements the thumbnail has; it sways and rolls a little, as a head would. The title grows toward you and passes last. Because the elements are
 vectors redrawn at their size on screen every frame, they stay crisp all the way to the lens; the
 background sits far away and dissolves into the arrangement. Layers that
@@ -541,7 +545,7 @@ with no second pass in an editor. WebM and PNG frames are video only.
 
 ## Tempo
 
-The Visual tab's **Tempo** section re-times the piece. Type a BPM or drag the scale slider: bars
+The Visual tab's **Tempo** section re-times the piece. Type a BPM (it applies on Enter or when you click away; the arrow keys step it by one) or drag the scale slider: bars
 and beats do not move, only how fast you travel through them, so the picture is unchanged while
 playback and every video export run at the new speed. Files with tempo changes keep their relative
 shape. The reset button returns to the tempo written in the file.
