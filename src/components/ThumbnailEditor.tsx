@@ -248,7 +248,10 @@ export const ThumbnailEditorStage = memo(function ThumbnailEditorStage(props: Pr
         ? insertBelowTitle(current, {
             id: g.target,
             kind: 'paint',
-            name: `Paint ${current.filter((element) => element.kind === 'paint').length + 1}`,
+            // The next number not already taken, so names stay unique after deletes.
+            name: `Paint ${
+              Math.max(0, ...current.map((element) => Number(/^Paint (\d+)$/.exec(element.name)?.[1] ?? 0))) + 1
+            }`,
             visible: true,
             t: { x: 0, y: 0, scale: 1 },
             strokes: [g.stroke],
