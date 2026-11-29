@@ -1,4 +1,4 @@
-import { createComposeCache, composeThumbnail } from './Compose';
+import { createComposeCache, composeThumbnail, filteredIntroPieces } from './Compose';
 import { canvasBounds, drawLayers, layerMatrix, syncElements, type LayerSources, type ThumbEdits, type ThumbElement } from './Editor';
 import type { ThumbnailDesign } from './ThumbnailDesign';
 import { renderThumbnailParts, renderTitlePart, type ThumbPart } from './ThumbnailRenderer';
@@ -126,19 +126,32 @@ export function composeIntroScene(design: ThumbnailDesign, edits: ThumbEdits, wi
   const sources: LayerSources = { parts: cache.parts, title: cache.title, paint };
   const drawOne = (element: ThumbElement) => (ctx: CanvasRenderingContext2D) => drawLayers(ctx, width, height, [element], sources);
 
-  // A filter works on the picture as a whole, so a filtered picture can only
-  // be taken apart into its layers as the filter left them.
-  const filtered = design.filter !== 'none';
-  const recorded: ThumbPart[] = filtered
-    ? []
-    : // The same texture resolution as the finished thumbnail, so the scene matches it pixel for pixel.
-      renderThumbnailParts(design, width, height, { record: true }).parts;
-  const titleElement = layers.elements.find((element) => element.kind === 'title');
-  const filterSplit = filtered && !design.filterTitle && titleElement ? layers.elements.indexOf(titleElement) : -1;
+  // A filtered picture can't be re-drawn layer by layer (the filter works on
+  // the whole), so its elements are cut out of the finished picture instead,
+  // filter and all, and fly as sharp image pieces.
+  if (design.filter !== 'none') {
+    for (const piece of filteredIntroPieces(design, layers.elements, cache, flat, width, height, null)) {
+      if (piece.ground) {
+        bctx?.drawImage(piece.canvas, 0, 0);
+        continue;
+      }
+      const w = piece.canvas.width;
+      const h = piece.canvas.height;
+      elements.push({
+        image: piece.canvas,
+        base: new DOMMatrix().translate(piece.x, piece.y),
+        cx: piece.x + w / 2,
+        cy: piece.y + h / 2,
+        size: Math.max(w, h),
+        title: Boolean(piece.title),
+      });
+    }
+    return { width, height, backdrop, elements, flat };
+  }
+  const recorded: ThumbPart[] = renderThumbnailParts(design, width, height, { record: true }).parts;
 
-  layers.elements.forEach((element, index) => {
+  layers.elements.forEach((element) => {
     if (!element.visible) return;
-    if (filtered && element.kind !== 'title' && (filterSplit < 0 || index < filterSplit)) return;
     if (element.kind === 'part') {
       const part = recorded.find((p) => p.kind === element.part);
       const shown = cache.parts.find((p) => p.kind === element.part);
@@ -168,7 +181,6 @@ export function composeIntroScene(design: ThumbnailDesign, edits: ThumbEdits, wi
       }
     } else if (element.kind === 'title') {
       if (!cache.title || !cache.zone || !cache.backdrop) return;
-      if (filtered && design.filterTitle) return;
       const recordedTitle: VectorElement[] = [];
       renderTitlePart(design, cache.zone, width, height, cache.backdrop, recordedTitle);
       const box = canvasBounds(cache.title);
@@ -180,19 +192,6 @@ export function composeIntroScene(design: ThumbnailDesign, edits: ThumbEdits, wi
     }
   });
 
-  if (filtered) {
-    // The filtered picture below the title (or all of it) as the backdrop.
-    const below = document.createElement('canvas');
-    composeThumbnail(
-      below,
-      design,
-      { elements: layers.elements.map((element, index) => (filterSplit >= 0 && index >= filterSplit ? { ...element, visible: false } : element)) },
-      width,
-      height,
-      { finish: true },
-    );
-    bctx?.drawImage(below, 0, 0);
-  }
   return { width, height, backdrop, elements, flat };
 }
 

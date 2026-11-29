@@ -251,6 +251,177 @@ export interface IntroPiece {
   y: number;
   /** The background: it stays and dissolves while everything else moves out. */
   ground: boolean;
+  /** The layer it came from. */
+  id?: string;
+  /** Part of the title. */
+  title?: boolean;
+}
+
+/** A canvas cropped to its painted pixels (with a small margin), and where the crop sits. */
+function cropToPainted(sheet: HTMLCanvasElement, width: number, height: number): { canvas: HTMLCanvasElement; x: number; y: number } | null {
+  const ctx = sheet.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  const data = ctx.getImageData(0, 0, width, height).data;
+  let x0 = width;
+  let y0 = height;
+  let x1 = -1;
+  let y1 = -1;
+  const step = Math.max(1, Math.floor(height / 540));
+  for (let y = 0; y < height; y += step) {
+    for (let x = 0; x < width; x += step) {
+      if (data[(y * width + x) * 4 + 3] > 8) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0) return null;
+  x0 = Math.max(0, x0 - step * 2);
+  y0 = Math.max(0, y0 - step * 2);
+  x1 = Math.min(width - 1, x1 + step * 2);
+  y1 = Math.min(height - 1, y1 + step * 2);
+  const canvas = document.createElement('canvas');
+  canvas.width = x1 - x0 + 1;
+  canvas.height = y1 - y0 + 1;
+  canvas.getContext('2d')?.drawImage(sheet, x0, y0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+  return { canvas, x: x0, y: y0 };
+}
+
+/**
+ * The pieces of a filtered thumbnail, so the intro can still take it apart.
+ * A filter works on the picture as a whole, and running it once per layer
+ * is far too slow at 4K, so each element's piece is cut out of the finished,
+ * filtered picture (`flat`) along that element's own shape: widened a
+ * little, so the filter's outlines, glow and pixel blocks come with it, and
+ * without the parts that higher layers cover, so nothing is duplicated.
+ * The background is filtered once on its own (at up to 1080 lines; it is a
+ * smooth backdrop), to show where the elements were as they move away.
+ */
+export function filteredIntroPieces(
+  design: ThumbnailDesign,
+  elements: ThumbElement[],
+  cache: ComposeCache,
+  flat: HTMLCanvasElement,
+  width: number,
+  height: number,
+  skip: ThumbElement | null,
+): IntroPiece[] {
+  const paint = new Map<string, HTMLCanvasElement>();
+  for (const [id, entry] of cache.paint) paint.set(id, entry.canvas);
+  const sources: LayerSources = { parts: cache.parts, title: cache.title, paint };
+  const visible = elements.filter((element) => element.visible);
+  const pieces: IntroPiece[] = [];
+
+  // Each layer alone, as an alpha shape at full size.
+  const shapeOf = (element: ThumbElement) => {
+    const sheet = document.createElement('canvas');
+    sheet.width = width;
+    sheet.height = height;
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return sheet;
+    drawLayers(ctx, width, height, [element], sources);
+    // Solid where the layer clearly shows, empty elsewhere: a faint haze or glow
+    // across the frame must not turn the whole picture into this layer's piece.
+    const image = ctx.getImageData(0, 0, width, height);
+    const data = image.data;
+    for (let i = 3; i < data.length; i += 4) data[i] = data[i] > 48 ? 255 : 0;
+    ctx.putImageData(image, 0, 0);
+    return sheet;
+  };
+  const spread = Math.max(2, Math.round(height * 0.0035));
+  const isGround = (element: ThumbElement) => element.kind === 'part' && element.part === 'ground';
+  // Each layer's shape, widened a little (a blurred copy, built up so it stays
+  // solid inside), so the filter's outlines and glow belong to the layer they surround.
+  const grownOf = (element: ThumbElement) => {
+    const shape = shapeOf(element);
+    const grown = document.createElement('canvas');
+    grown.width = width;
+    grown.height = height;
+    const gctx = grown.getContext('2d');
+    if (gctx) {
+      gctx.filter = `blur(${spread}px)`;
+      for (let k = 0; k < 3; k++) gctx.drawImage(shape, 0, 0);
+      gctx.filter = 'none';
+      gctx.drawImage(shape, 0, 0);
+    }
+    shape.width = 0;
+    shape.height = 0;
+    return grown;
+  };
+  const shapes = new Map(visible.filter((element) => !isGround(element)).map((element) => [element, grownOf(element)]));
+
+  for (let i = 0; i < visible.length; i++) {
+    const element = visible[i];
+    if (element === skip) continue;
+    if (element.kind === 'part' && element.part === 'ground') {
+      // The background on its own, filtered.
+      const scale = Math.min(1, 1080 / height);
+      const small = document.createElement('canvas');
+      small.width = Math.round(width * scale);
+      small.height = Math.round(height * scale);
+      const sctx = small.getContext('2d');
+      if (sctx) {
+        sctx.scale(scale, scale);
+        drawLayers(sctx, width, height, [element], sources);
+      }
+      applyFilter(small, { id: design.filter, strength: design.filterStrength, mix: design.filterMix, seed: design.seed, ...filterColours(design) });
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const gctx = canvas.getContext('2d');
+      if (gctx) {
+        gctx.imageSmoothingQuality = 'high';
+        gctx.drawImage(small, 0, 0, width, height);
+      }
+      pieces.push({ canvas, x: 0, y: 0, ground: true, id: element.id });
+      continue;
+    }
+    // Its widened shape.
+    const mask = document.createElement('canvas');
+    mask.width = width;
+    mask.height = height;
+    const mctx = mask.getContext('2d');
+    if (!mctx) continue;
+    mctx.drawImage(shapes.get(element)!, 0, 0);
+    // Less whatever the layers above it cover (the title too, when it is lifted off separately).
+    mctx.globalCompositeOperation = 'destination-out';
+    for (let j = i + 1; j < visible.length; j++) {
+      const above = visible[j];
+      if (above.kind === 'part' && above.part === 'ground') continue;
+      mctx.drawImage(shapes.get(above)!, 0, 0);
+    }
+    // The finished picture, through that shape.
+    mctx.globalCompositeOperation = 'source-in';
+    mctx.drawImage(flat, 0, 0, width, height);
+    // Where layers above covered it, the picture can't show what it looks
+    // like underneath; fill those parts with the layer's own pixels, so the
+    // piece is whole once the layers above have flown off.
+    const above = visible.slice(i + 1).filter((e) => !(e.kind === 'part' && e.part === 'ground'));
+    if (above.length) {
+      const under = document.createElement('canvas');
+      under.width = width;
+      under.height = height;
+      const uctx = under.getContext('2d');
+      if (uctx) {
+        drawLayers(uctx, width, height, [element], sources);
+        uctx.globalCompositeOperation = 'destination-in';
+        const covered = document.createElement('canvas');
+        covered.width = width;
+        covered.height = height;
+        const cctx = covered.getContext('2d');
+        if (cctx) for (const e of above) cctx.drawImage(shapes.get(e)!, 0, 0);
+        uctx.drawImage(covered, 0, 0);
+        mctx.globalCompositeOperation = 'destination-over';
+        mctx.drawImage(under, 0, 0);
+      }
+    }
+    mctx.globalCompositeOperation = 'source-over';
+    const crop = cropToPainted(mask, width, height);
+    if (crop) pieces.push({ ...crop, ground: false, id: element.id, title: element.kind === 'title' });
+  }
+  return pieces;
 }
 
 /**
@@ -267,7 +438,7 @@ function introPieces(
   height: number,
   skip: ThumbElement | null,
 ): IntroPiece[] {
-  if (design.filter !== 'none') return [{ canvas: base, x: 0, y: 0, ground: false }];
+  if (design.filter !== 'none') return filteredIntroPieces(design, elements, cache, base, width, height, skip);
   const paint = new Map<string, HTMLCanvasElement>();
   for (const [id, entry] of cache.paint) paint.set(id, entry.canvas);
   const sources: LayerSources = { parts: cache.parts, title: cache.title, paint };
@@ -345,7 +516,21 @@ export function composeIntroLayers(
     titlePath: null,
     pieces: introPieces(design, layers.elements, cache, base, width, height, null),
   });
-  if (!titleElement || !titleElement.visible || !cache.title || design.filterTitle) return whole();
+  if (!titleElement || !titleElement.visible || !cache.title) return whole();
+  // A title filtered with the picture is cut out of the finished picture, filter and all.
+  let filteredTitle: HTMLCanvasElement | null = null;
+  if (design.filter !== 'none' && design.filterTitle) {
+    const titleOnly = { ...layers, elements: layers.elements.filter((element) => element === titleElement || (element.kind === 'part' && element.part === 'ground')) };
+    // Only the title's own cut is needed here (the background in the list is skipped as a shape to subtract).
+    const pieceAt = filteredIntroPieces(design, titleOnly.elements, cache, base, width, height, titleOnly.elements.find((e) => e !== titleElement) ?? null).find((piece) => piece.title);
+    if (pieceAt) {
+      const full = document.createElement('canvas');
+      full.width = width;
+      full.height = height;
+      full.getContext('2d')?.drawImage(pieceAt.canvas, pieceAt.x, pieceAt.y);
+      filteredTitle = full;
+    }
+  }
   composeThumbnail(
     base,
     design,
@@ -359,7 +544,8 @@ export function composeIntroLayers(
   title.height = height;
   const tctx = title.getContext('2d', { willReadFrequently: true });
   if (!tctx) return whole();
-  drawLayers(tctx, width, height, [titleElement], { parts: cache.parts, title: cache.title, paint: new Map() });
+  if (filteredTitle) tctx.drawImage(filteredTitle, 0, 0);
+  else drawLayers(tctx, width, height, [titleElement], { parts: cache.parts, title: cache.title, paint: new Map() });
 
   // Where the title sits, from its painted pixels.
   const data = tctx.getImageData(0, 0, width, height).data;

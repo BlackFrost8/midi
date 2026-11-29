@@ -98,9 +98,14 @@ exactly the elements the thumbnail has; it sways and rolls a little, as a head w
 vectors redrawn at their size on screen every frame, they stay crisp all the way to the lens; the
 background sits far away and dissolves into the arrangement. Layers that
 cannot be split (a layer coloured with the gradient, your paint and stamps) fly as sharp
-full-resolution pieces, and a filtered picture stays as the backdrop while its title and anything
-above it fly. A thumbnail with a filter cannot
-be taken apart, so it moves out as one piece. All of it is in every export. The **end card** fades
+full-resolution pieces. All of it is in every export.
+
+**Filters don't get in the way of the intro.** A filter works on the picture as a whole, so a
+filtered thumbnail is still taken apart for every animation: each element is cut out of the
+finished, filtered picture along its own shape (widened a touch, so the filter's outlines, glow and
+pixel blocks go with it), parts that higher layers cover are filled with the element's own
+pixels so every piece is whole, and the background is filtered on its own to show where the
+elements were. A title filtered with the picture lifts off and hovers like any other. The **end card** fades
 the picture to black once the last note has finished and brings up your text ("Thanks for
 listening" by default) with a smaller sub-text under it (the song title unless you type one,
 e.g. "Subscribe for more"); each line has its own colour or a **Gradient** (two to four colours
