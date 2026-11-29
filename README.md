@@ -71,17 +71,23 @@ The others take it apart, every element (the shapes, the details, your paint and
 title) moving on its own while the background dissolves, one after another from the top layer
 down, the title last, each accelerating as if it had weight: *Scatter* flies everything outward
 from the centre, spinning a little; *Slide away* sends each element off its nearer side; *Fall*
-gives each a small hop before gravity takes it out of the bottom of the frame; *Fly through* is a 3D flight through the
+gives each a small hop before gravity takes it out of the bottom of the frame; *Explode* bursts
+everything outward fast, spinning hard and swelling; *Implode* pulls each element into the centre,
+shrinking and spinning to nothing; *Spiral out* swirls them outward along a spiral; *Vortex* whirls
+them round the centre and sucks them down into it; *Float away* lets them drift up like balloons,
+swaying; *Blown away* carries them off to the right on a gust, fluttering; *Pop* swells each for a
+moment, then pops it out of sight; *Flip* turns each over like a card until it vanishes edge-on;
+*Zoom past* grows each toward the camera and fades it at the lens; *Launch* gives each a small
+crouch, then rockets it up out of the top, stretched by the speed; *Fly through* is a 3D flight through the
 thumbnail itself. The design is drawn again with a recorder in front of the canvas, so every single
 element comes back as its own vector shape: each shard of a Shard Burst, each spark, ring, arc and
 stroke, each line of the title. Each gets its own depth (lower layers deeper, with a little
 variation), and the camera flies forward through them in true perspective: at the first frame they
 line up exactly into the thumbnail, then each swells and sweeps past at a speed set by its depth,
-nearest first, parting around you like a cloud. Further copies wait deeper in, turned round the
-centre and mirrored, so the way ahead keeps filling like a tunnel; the camera sways and rolls a
-little, as a head would. The title grows toward you and passes last. Because the elements are
+nearest first, parting around you like a cloud. Nothing is duplicated: the camera flies through
+exactly the elements the thumbnail has; it sways and rolls a little, as a head would. The title grows toward you and passes last. Because the elements are
 vectors redrawn at their size on screen every frame, they stay crisp all the way to the lens; the
-background sits far away at the end of the tunnel and dissolves into the arrangement. Layers that
+background sits far away and dissolves into the arrangement. Layers that
 cannot be split (a layer coloured with the gradient, your paint and stamps) fly as sharp
 full-resolution pieces, and a filtered picture stays as the backdrop while its title and anything
 above it fly. A thumbnail with a filter cannot

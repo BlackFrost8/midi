@@ -399,7 +399,7 @@ function renderThumbnailIntro(ctx: CanvasRenderingContext2D, scene: Scene, intro
       ctx.globalAlpha = move.alpha;
       ctx.translate(centre.x + move.dx, centre.y + move.dy);
       ctx.rotate(move.rotate);
-      ctx.scale(size * move.scale, size * move.scale);
+      ctx.scale(size * move.scale * (move.sx ?? 1), size * move.scale * (move.sy ?? 1));
       ctx.drawImage(piece.canvas, -pw / 2, -ph / 2);
       ctx.restore();
     }
@@ -442,7 +442,7 @@ function renderThumbnailIntro(ctx: CanvasRenderingContext2D, scene: Scene, intro
     ctx.restore();
   }
 
-  const leave = !titleMoves
+  const leave: ReturnType<typeof pieceMotion> = !titleMoves
     ? { dx: 0, dy: 0, rotate: 0, scale: 1, alpha: 1 }
     : motion === 'rush'
       ? flyPast(titleExit, at.x, at.y, W, H)
@@ -451,7 +451,7 @@ function renderThumbnailIntro(ctx: CanvasRenderingContext2D, scene: Scene, intro
   ctx.globalAlpha = titleAlpha * leave.alpha;
   ctx.translate(at.x + leave.dx, at.y + bob - 4 * s * rise + leave.dy);
   ctx.rotate(leave.rotate);
-  ctx.scale(scale * leave.scale, scale * leave.scale);
+  ctx.scale(scale * leave.scale * (leave.sx ?? 1), scale * leave.scale * (leave.sy ?? 1));
   ctx.drawImage(title, -cx, -cy);
   ctx.restore();
 }
@@ -471,8 +471,24 @@ function pieceMotion(
   w: number,
   h: number,
   index: number,
-): { dx: number; dy: number; rotate: number; scale: number; alpha: number } {
+): { dx: number; dy: number; rotate: number; scale: number; alpha: number; sx?: number; sy?: number } {
   const spin = index % 2 ? 1 : -1;
+  // A stable per-element number (0–1), so elements differ a little from each other.
+  const jitter = ((Math.imul(index + 11, 2654435761) >>> 0) % 1000) / 1000;
+  // Unit direction from the frame's centre to the element (any direction for one dead centre).
+  const outward = () => {
+    let ux = cx - W / 2;
+    let uy = cy - H / 2;
+    const len = Math.hypot(ux, uy);
+    if (len < W * 0.05) {
+      const angle = index * 2.4;
+      return { ux: Math.cos(angle), uy: Math.sin(angle), len };
+    }
+    ux /= len;
+    uy /= len;
+    return { ux, uy, len };
+  };
+  const fadeLate = (from = 0.7) => 1 - smooth((q - from) / (1 - from));
   if (q <= 0) return { dx: 0, dy: 0, rotate: 0, scale: 1, alpha: 1 };
   if (motion === 'scatter') {
     // Straight out from the centre of the frame, far enough to clear it.
@@ -496,6 +512,69 @@ function pieceMotion(
     const reach = (side < 0 ? cx : W - cx) + w / 2 + W * 0.05;
     return { dx: side * reach * q, dy: -H * 0.03 * Math.sin(Math.PI * q), rotate: side * 0.06 * q, scale: 1, alpha: 1 };
   }
+  if (motion === 'explode') {
+    // A fast burst: most of the distance in the first moments, spinning hard.
+    const { ux, uy } = outward();
+    const burst = 1 - Math.pow(1 - q, 3);
+    const reach = Math.hypot(W, H) * (0.8 + 0.3 * jitter) + Math.max(w, h);
+    return { dx: ux * reach * burst, dy: uy * reach * burst, rotate: spin * (2.5 + 2 * jitter) * q, scale: 1 + 0.6 * burst, alpha: fadeLate(0.55) };
+  }
+  if (motion === 'implode') {
+    // Pulled into the centre, faster as it gets closer, spinning down to nothing.
+    const pull = q * q;
+    return { dx: (W / 2 - cx) * pull, dy: (H / 2 - cy) * pull, rotate: spin * 3 * pull, scale: Math.max(0, 1 - pull), alpha: fadeLate(0.8) };
+  }
+  if (motion === 'spiral') {
+    // Out along a spiral: the angle round the centre grows as the radius does.
+    const { ux, uy, len } = outward();
+    const a0 = Math.atan2(uy, ux);
+    const r0 = Math.max(len, W * 0.05);
+    const r = r0 + (Math.hypot(W, H) * 0.8 + Math.max(w, h)) * q;
+    const a = a0 + spin * 2.2 * q;
+    return { dx: W / 2 + Math.cos(a) * r - cx, dy: H / 2 + Math.sin(a) * r - cy, rotate: spin * 1.6 * q, scale: 1 + 0.2 * q, alpha: fadeLate(0.75) };
+  }
+  if (motion === 'vortex') {
+    // Whirling round the centre while the radius closes to nothing.
+    const { ux, uy, len } = outward();
+    const a0 = Math.atan2(uy, ux);
+    const r = Math.max(len, W * 0.05) * (1 - q);
+    const a = a0 + spin * 5 * q * q;
+    return { dx: W / 2 + Math.cos(a) * r - cx, dy: H / 2 + Math.sin(a) * r - cy, rotate: a - a0, scale: Math.max(0, 1 - q * q), alpha: fadeLate(0.8) };
+  }
+  if (motion === 'float') {
+    // Drifting up like a balloon, with a slow sway, fading as it rises.
+    const reach = cy + h / 2 + H * 0.1;
+    const sway = Math.sin(q * Math.PI * 2 * (1 + jitter)) * W * 0.03 * q;
+    return { dx: sway, dy: -reach * q, rotate: Math.sin(q * Math.PI * 2) * 0.12, scale: 1 + 0.08 * q, alpha: fadeLate(0.5) };
+  }
+  if (motion === 'wind') {
+    // A gust to the right: accelerating, lifting a little, fluttering as it goes.
+    const reach = W - cx + w + W * 0.1;
+    const flutter = Math.sin(q * Math.PI * (5 + 3 * jitter)) * H * 0.035 * q;
+    return { dx: reach * q, dy: -H * 0.08 * q + flutter, rotate: spin * 0.9 * q + Math.sin(q * 9) * 0.15 * q, scale: 1, alpha: fadeLate(0.8), sy: 1 - 0.25 * Math.abs(Math.sin(q * 7)) * q };
+  }
+  if (motion === 'pop') {
+    // Swells a little, then pops out of sight.
+    const swell = q < 0.6 ? 1 + 0.25 * smooth(q / 0.6) : 1.25 * (1 - smooth((q - 0.6) / 0.25));
+    return { dx: 0, dy: 0, rotate: 0, scale: Math.max(0, swell), alpha: q < 0.75 ? 1 : 1 - smooth((q - 0.75) / 0.1) };
+  }
+  if (motion === 'flip') {
+    // Turning over like a card: the width closes to nothing, with a small lift.
+    return { dx: 0, dy: -H * 0.02 * Math.sin(Math.PI * q), rotate: 0, scale: 1, alpha: q < 0.95 ? 1 : 0, sx: Math.cos((Math.PI / 2) * Math.min(1, q * 1.05)) };
+  }
+  if (motion === 'zoom') {
+    // Coming toward the camera: growing, sliding outward a little, fading at the lens.
+    const { ux, uy, len } = outward();
+    const grow = 1 + 3.5 * q * q;
+    return { dx: ux * len * (grow - 1) * 0.5, dy: uy * len * (grow - 1) * 0.5, rotate: 0, scale: grow, alpha: fadeLate(0.45) };
+  }
+  if (motion === 'launch') {
+    // A short crouch, then up and out of the top, stretched by the speed.
+    const crouch = q < 0.15 ? Math.sin((q / 0.15) * Math.PI) : 0;
+    const go = Math.max(0, (q - 0.15) / 0.85);
+    const reach = cy + h + H * 0.1;
+    return { dx: spin * W * 0.01 * go, dy: H * 0.015 * crouch - reach * go * go, rotate: 0, scale: 1, alpha: 1, sx: 1 + 0.08 * crouch - 0.12 * go, sy: 1 - 0.1 * crouch + 0.45 * go };
+  }
   if (motion === 'fall') {
     // A small hop, then gravity takes it out of the bottom of the frame.
     const reach = H - cy + h / 2 + H * 0.05;
@@ -506,7 +585,7 @@ function pieceMotion(
 }
 
 /** How many copies of each element line the tunnel, and how far apart they are in depth. */
-const TUNNEL_COPIES = 5;
+const TUNNEL_COPIES = 1;
 const TUNNEL_GAP = 0.8;
 
 /**
@@ -614,9 +693,9 @@ function hash01(i: number, salt: number): number {
  * camera travels forward through them. At the first frame everything lines
  * up exactly into the thumbnail; as the camera moves, each element swells and
  * sweeps outward at a rate set by its depth, nearer ones first, so they part
- * around you like a cloud you are flying into. More copies of the elements
- * wait further in, turned round the centre and mirrored, so the way ahead
- * keeps filling like a tunnel. The camera sways and rolls a little, as a head
+ * around you like a cloud you are flying into. Only the elements the
+ * thumbnail really has are there: nothing is duplicated, the camera simply
+ * flies through what you see. The camera sways and rolls a little, as a head
  * would. Elements are vectors, redrawn at their size on screen every frame,
  * so they stay sharp all the way to the lens; the backdrop sits far away and
  * dissolves into the arrangement.
@@ -639,7 +718,8 @@ function renderFlyThrough(ctx: CanvasRenderingContext2D, scene: Scene, intro: In
   const cy = H / 2;
 
   const n = world.elements.length;
-  const copies = n > 1800 ? 1 : n > 800 ? 2 : 3;
+  // Just the elements the thumbnail has: no duplicates further in.
+  const copies = 1;
   const gap = 2.2;
   const deepest = 1.2 + 2.6 + 0.8 + (copies - 1) * gap;
   // The camera is moving from the very first frame (no standing start, so

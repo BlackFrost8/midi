@@ -306,13 +306,38 @@ export const TRACK_HEIGHT_PRESETS: Record<Exclude<TrackHeightPreset, 'auto'>, nu
   cinematic: 150,
 };
 
-export type IntroMotion = 'dissolve' | 'scatter' | 'slide' | 'fall' | 'rush';
+export type IntroMotion =
+  | 'dissolve'
+  | 'scatter'
+  | 'slide'
+  | 'fall'
+  | 'explode'
+  | 'implode'
+  | 'spiral'
+  | 'vortex'
+  | 'float'
+  | 'wind'
+  | 'pop'
+  | 'flip'
+  | 'zoom'
+  | 'launch'
+  | 'rush';
 
 export const INTRO_MOTIONS: Array<{ value: IntroMotion; label: string; hint: string }> = [
   { value: 'dissolve', label: 'Dissolve', hint: 'Everything fades into the arrangement' },
   { value: 'scatter', label: 'Scatter', hint: 'Each element flies outward, away from the centre' },
   { value: 'slide', label: 'Slide away', hint: 'Elements slide off to the nearer side, one after another' },
   { value: 'fall', label: 'Fall', hint: 'Elements drop out of the frame, one after another' },
+  { value: 'explode', label: 'Explode', hint: 'Elements burst outward fast, spinning hard and swelling as they go' },
+  { value: 'implode', label: 'Implode', hint: 'Elements are pulled into the centre, shrinking and spinning to nothing' },
+  { value: 'spiral', label: 'Spiral out', hint: 'Elements swirl outward along a spiral, turning as they go' },
+  { value: 'vortex', label: 'Vortex', hint: 'Elements whirl round the centre and are sucked down into it' },
+  { value: 'float', label: 'Float away', hint: 'Elements drift up like balloons, swaying gently as they fade' },
+  { value: 'wind', label: 'Blown away', hint: 'A gust carries the elements off to the right, fluttering' },
+  { value: 'pop', label: 'Pop', hint: 'Each element swells for a moment, then pops out of sight' },
+  { value: 'flip', label: 'Flip', hint: 'Elements flip over like cards and vanish edge-on' },
+  { value: 'zoom', label: 'Zoom past', hint: 'Elements grow toward you and fade as they pass the camera' },
+  { value: 'launch', label: 'Launch', hint: 'Elements rocket up out of the top of the frame, stretching with speed' },
   { value: 'rush', label: 'Fly through', hint: 'Elements rush past the camera, the nearest fastest' },
 ];
 
