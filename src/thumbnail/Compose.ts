@@ -384,8 +384,22 @@ export function filteredIntroPieces(
     const element = visible[i];
     if (element === skip) continue;
     if (element.kind === 'part' && element.part === 'ground') {
-      // The background on its own, filtered.
-      pieces.push({ canvas: filteredLayer(element), x: 0, y: 0, ground: true, id: element.id });
+      // The backdrop: the finished picture itself wherever nothing flies off
+      // (so faint haze and glow too slight to be part of any piece stay exactly
+      // as they look), and the background filtered on its own where pieces leave.
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const gctx = canvas.getContext('2d');
+      if (gctx) {
+        gctx.drawImage(flat, 0, 0, width, height);
+        gctx.globalCompositeOperation = 'destination-out';
+        for (const other of visible) if (!isGround(other)) gctx.drawImage(shapes.get(other)!, 0, 0);
+        gctx.globalCompositeOperation = 'destination-over';
+        gctx.drawImage(filteredLayer(element), 0, 0);
+        gctx.globalCompositeOperation = 'source-over';
+      }
+      pieces.push({ canvas, x: 0, y: 0, ground: true, id: element.id });
       continue;
     }
     // Its widened shape.
@@ -435,7 +449,9 @@ export function filteredIntroPieces(
         if (uctx) {
           uctx.globalCompositeOperation = 'destination-in';
           uctx.drawImage(covered, 0, 0);
-          mctx.globalCompositeOperation = 'destination-over';
+          // Added, not layered: where the cut-out fades off at the edge of a
+          // higher layer, this fades in by just as much, so there is no seam.
+          mctx.globalCompositeOperation = 'lighter';
           mctx.drawImage(under, 0, 0);
         }
       }

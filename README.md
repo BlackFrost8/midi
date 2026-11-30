@@ -108,8 +108,9 @@ full-resolution pieces. All of it is in every export.
 filtered thumbnail is still taken apart for every animation: each element is cut out of the
 finished, filtered picture along its own shape (widened a touch, so the filter's outlines, glow and
 pixel blocks go with it), parts that higher layers cover are filled with the element itself,
-filtered on its own, so every piece is whole and filtered all over, and the background is filtered on its own to show where the
-elements were. A title filtered with the picture lifts off and hovers like any other. The **end card** fades
+filtered on its own, so every piece is whole and filtered all over, and the backdrop is the finished picture itself wherever nothing
+flies off (faint haze and glow stay exactly as they look), with the background filtered on its own
+only where elements leave. This works the same for any sticker or layer. A title filtered with the picture lifts off and hovers like any other. The **end card** fades
 the picture to black once the last note has finished and brings up your text ("Thanks for
 listening" by default) with a smaller sub-text under it (the song title unless you type one,
 e.g. "Subscribe for more"); each line has its own colour or a **Gradient** (two to four colours
