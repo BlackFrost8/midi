@@ -63,6 +63,18 @@ export interface FilterSettings {
 
 export function applyFilter(canvas: HTMLCanvasElement, settings: FilterSettings): void {
   if (settings.id === 'none' || canvas.width < 2 || canvas.height < 2) return;
+  // Every filter works pixel for pixel, whatever transform the canvas was left with.
+  const outer = canvas.getContext('2d', { willReadFrequently: true });
+  outer?.save();
+  outer?.setTransform(1, 0, 0, 1, 0, 0);
+  try {
+    filterCanvas(canvas, settings);
+  } finally {
+    outer?.restore();
+  }
+}
+
+function filterCanvas(canvas: HTMLCanvasElement, settings: FilterSettings): void {
   const mix = clamp(settings.mix ?? 1, 0, 1);
   if (mix <= 0.001) return;
   if (mix >= 0.999) {
@@ -78,6 +90,8 @@ export function applyFilter(canvas: HTMLCanvasElement, settings: FilterSettings)
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.save();
+  // Pixel for pixel, whatever transform the canvas was left with.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = mix;
   ctx.drawImage(copy, 0, 0);
   ctx.restore();

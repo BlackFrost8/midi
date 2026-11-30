@@ -365,6 +365,8 @@ export function filteredIntroPieces(
     if (sctx) {
       sctx.scale(scale, scale);
       drawLayers(sctx, width, height, [element], sources);
+      // Back to plain pixels before filtering: the filter draws on this canvas too.
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
     }
     applyFilter(small, filterOptions);
     const canvas = document.createElement('canvas');
