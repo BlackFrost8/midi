@@ -296,6 +296,8 @@ function cropToPainted(sheet: HTMLCanvasElement, width: number, height: number):
  * filtered picture (`flat`) along that element's own shape: widened a
  * little, so the filter's outlines, glow and pixel blocks come with it, and
  * without the parts that higher layers cover, so nothing is duplicated.
+ * Where a higher layer did cover it, that part is filled with the layer
+ * filtered on its own (only for layers something actually covers).
  * The background is filtered once on its own (at up to 1080 lines; it is a
  * smooth backdrop), to show where the elements were as they move away.
  */
@@ -352,30 +354,38 @@ export function filteredIntroPieces(
   };
   const shapes = new Map(visible.filter((element) => !isGround(element)).map((element) => [element, grownOf(element)]));
 
+  const filterOptions = { id: design.filter, strength: design.filterStrength, mix: design.filterMix, seed: design.seed, ...filterColours(design) };
+  /** One layer alone, filtered (at up to 1080 lines), back at full size. */
+  const filteredLayer = (element: ThumbElement) => {
+    const scale = Math.min(1, 1080 / height);
+    const small = document.createElement('canvas');
+    small.width = Math.round(width * scale);
+    small.height = Math.round(height * scale);
+    const sctx = small.getContext('2d');
+    if (sctx) {
+      sctx.scale(scale, scale);
+      drawLayers(sctx, width, height, [element], sources);
+    }
+    applyFilter(small, filterOptions);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const gctx = canvas.getContext('2d');
+    if (gctx) {
+      gctx.imageSmoothingQuality = 'high';
+      gctx.drawImage(small, 0, 0, width, height);
+    }
+    small.width = 0;
+    small.height = 0;
+    return canvas;
+  };
+
   for (let i = 0; i < visible.length; i++) {
     const element = visible[i];
     if (element === skip) continue;
     if (element.kind === 'part' && element.part === 'ground') {
       // The background on its own, filtered.
-      const scale = Math.min(1, 1080 / height);
-      const small = document.createElement('canvas');
-      small.width = Math.round(width * scale);
-      small.height = Math.round(height * scale);
-      const sctx = small.getContext('2d');
-      if (sctx) {
-        sctx.scale(scale, scale);
-        drawLayers(sctx, width, height, [element], sources);
-      }
-      applyFilter(small, { id: design.filter, strength: design.filterStrength, mix: design.filterMix, seed: design.seed, ...filterColours(design) });
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const gctx = canvas.getContext('2d');
-      if (gctx) {
-        gctx.imageSmoothingQuality = 'high';
-        gctx.drawImage(small, 0, 0, width, height);
-      }
-      pieces.push({ canvas, x: 0, y: 0, ground: true, id: element.id });
+      pieces.push({ canvas: filteredLayer(element), x: 0, y: 0, ground: true, id: element.id });
       continue;
     }
     // Its widened shape.
@@ -396,25 +406,38 @@ export function filteredIntroPieces(
     mctx.globalCompositeOperation = 'source-in';
     mctx.drawImage(flat, 0, 0, width, height);
     // Where layers above covered it, the picture can't show what it looks
-    // like underneath; fill those parts with the layer's own pixels, so the
-    // piece is whole once the layers above have flown off.
+    // like underneath; fill those parts with the layer itself, filtered on its
+    // own (at up to 1080 lines), so the piece is whole, and filtered all over,
+    // once the layers above have flown off.
     const above = visible.slice(i + 1).filter((e) => !(e.kind === 'part' && e.part === 'ground'));
     if (above.length) {
-      const under = document.createElement('canvas');
-      under.width = width;
-      under.height = height;
-      const uctx = under.getContext('2d');
-      if (uctx) {
-        drawLayers(uctx, width, height, [element], sources);
-        uctx.globalCompositeOperation = 'destination-in';
-        const covered = document.createElement('canvas');
-        covered.width = width;
-        covered.height = height;
-        const cctx = covered.getContext('2d');
-        if (cctx) for (const e of above) cctx.drawImage(shapes.get(e)!, 0, 0);
-        uctx.drawImage(covered, 0, 0);
-        mctx.globalCompositeOperation = 'destination-over';
-        mctx.drawImage(under, 0, 0);
+      const covered = document.createElement('canvas');
+      covered.width = width;
+      covered.height = height;
+      const cctx = covered.getContext('2d');
+      if (cctx) for (const e of above) cctx.drawImage(shapes.get(e)!, 0, 0);
+      // Only worth filtering the layer when something really covers part of it.
+      const probe = document.createElement('canvas');
+      probe.height = 135;
+      probe.width = Math.max(1, Math.round((width / height) * 135));
+      const pctx = probe.getContext('2d', { willReadFrequently: true });
+      let overlaps = false;
+      if (pctx) {
+        pctx.drawImage(shapes.get(element)!, 0, 0, probe.width, probe.height);
+        pctx.globalCompositeOperation = 'destination-in';
+        pctx.drawImage(covered, 0, 0, probe.width, probe.height);
+        const data = pctx.getImageData(0, 0, probe.width, probe.height).data;
+        for (let k = 3; k < data.length && !overlaps; k += 4) overlaps = data[k] > 8;
+      }
+      if (overlaps) {
+        const under = filteredLayer(element);
+        const uctx = under.getContext('2d');
+        if (uctx) {
+          uctx.globalCompositeOperation = 'destination-in';
+          uctx.drawImage(covered, 0, 0);
+          mctx.globalCompositeOperation = 'destination-over';
+          mctx.drawImage(under, 0, 0);
+        }
       }
     }
     mctx.globalCompositeOperation = 'source-over';

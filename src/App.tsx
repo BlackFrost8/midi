@@ -55,7 +55,7 @@ import { DEFAULT_TOOL_SETTINGS, ThumbnailEditorStage, type ToolSettings } from '
 import { composeIntroLayers, composeThumbnail, createComposeCache, hitLayer, type IntroLayers } from './thumbnail/Compose';
 import { composeIntroScene, type IntroScene } from './thumbnail/IntroScene';
 import { ensureFont, fontReady } from './thumbnail/Fonts';
-import { EMPTY_EDITS, syncElements, type Box, type ThumbEdits, type ThumbElement } from './thumbnail/Editor';
+import { EMPTY_EDITS, loadSticker, syncElements, type Box, type ThumbEdits, type ThumbElement } from './thumbnail/Editor';
 import { analyzeAudioMood } from './thumbnail/AudioMood';
 import { analyzeSongMood, type AudioMood } from './thumbnail/SongMood';
 import {
@@ -1222,7 +1222,10 @@ Its saved look, tracks, camera keyframes, thumbnail and recording will be remove
   useEffect(() => {
     if (!wantsThumbIntro || !thumbDesign) return;
     const handle = window.setTimeout(() => {
-      void ensureFont(thumbDesign.font).then(() => {
+      // Stickers are images that decode in the background: wait for them, or the
+      // intro would be composed without them (and nothing would compose it again).
+      const stickers = thumbEdits.elements.flatMap((element) => (element.sticker ? [loadSticker(element.sticker.src).catch(() => null)] : []));
+      void Promise.all([ensureFont(thumbDesign.font), ...stickers]).then(() => {
         introThumbRef.current = composeIntroLayers(thumbDesign, thumbEdits, introWidth, introHeight, introCacheRef.current);
         introSceneRef.current = wantsFlyThrough ? composeIntroScene(thumbDesign, thumbEdits, introWidth, introHeight) : null;
         setIntroThumbVersion((version) => version + 1);

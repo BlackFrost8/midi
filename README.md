@@ -107,8 +107,8 @@ full-resolution pieces. All of it is in every export.
 **Filters don't get in the way of the intro.** A filter works on the picture as a whole, so a
 filtered thumbnail is still taken apart for every animation: each element is cut out of the
 finished, filtered picture along its own shape (widened a touch, so the filter's outlines, glow and
-pixel blocks go with it), parts that higher layers cover are filled with the element's own
-pixels so every piece is whole, and the background is filtered on its own to show where the
+pixel blocks go with it), parts that higher layers cover are filled with the element itself,
+filtered on its own, so every piece is whole and filtered all over, and the background is filtered on its own to show where the
 elements were. A title filtered with the picture lifts off and hovers like any other. The **end card** fades
 the picture to black once the last note has finished and brings up your text ("Thanks for
 listening" by default) with a smaller sub-text under it (the song title unless you type one,
